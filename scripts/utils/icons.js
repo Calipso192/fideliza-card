@@ -77,6 +77,10 @@ const UI_PATHS = {
     'M14 14h3v3'
   ],
   whatsapp: [WHATSAPP_SOLID_PATH],
+  menu: [
+    'M4 5.5A2.5 2.5 0 0 1 6.5 3H11v18H6.5A2.5 2.5 0 0 1 4 18.5v-13z',
+    'M20 5.5A2.5 2.5 0 0 0 17.5 3H13v18h4.5a2.5 2.5 0 0 0 2.5-2.5v-13z'
+  ],
   gift: [
     'M20 12v8a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-8',
     'M2 7h20v5H2z',

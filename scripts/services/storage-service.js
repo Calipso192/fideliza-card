@@ -33,6 +33,7 @@ export function getConfig() {
     cashierPin: b.cashierPin ? String(b.cashierPin) : '',
     whatsappDelivery: b.whatsappDelivery ? b.whatsappDelivery : '',
     whatsappMessage: b.whatsappMessage ? b.whatsappMessage : '',
+    menuUrl: b.menuUrl ? b.menuUrl : '',
     googleMapsReviewUrl: b.googleMapsReviewUrl ? b.googleMapsReviewUrl : '',
     socials: {
       instagramUrl: socialsVal.instagramUrl ? socialsVal.instagramUrl : '',

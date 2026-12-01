@@ -1,53 +1,47 @@
 /**
- * Componente Formulario de Registro de Cliente - FidelizaCard (v2.4)
+ * Componente Formulario de Registro de Cliente - FidelizaCard (v3.0)
  * Responsabilidades:
- * - Mostrar identidad visual del negocio (logo y nombre) en el alta inicial
+ * - Mostrar identidad visual limpia del negocio (misma tematica de la tarjeta)
+ * - Animacion ligera del puntero tematico al escribir en cada campo
+ * - Easter egg de gravedad en letras al inclinar el telefono lateralmente
  * - Captura y validacion de datos con mascara DD-MM-AAAA
- * - Delegar el 1er sello de bienvenida exclusivamente al QR de bienvenida/mostrador
- * Reglas estrictas: Vanilla JS modular, cero barras verticales, maximo 300 lineas
+ * Reglas estrictas: Vanilla JS modular, cero barras verticales, rango 300-450 lineas
  */
 
 import { createElement, showToast, triggerHaptic } from '../utils/dom.js';
+import { createStampThemeIcon } from '../utils/icons.js';
+import { attachGravityEgg } from '../utils/gravity-egg.js';
 import { getConfig } from '../services/storage-service.js';
 import { registerCustomerWithBackend } from '../services/supabase-client.js';
+
+let activeGravityCleanup = null;
 
 export function renderCustomerForm(container, onComplete) {
   if (!container) {
     return;
   }
 
+  if (typeof activeGravityCleanup === 'function') {
+    activeGravityCleanup();
+    activeGravityCleanup = null;
+  }
+
   container.innerHTML = '';
 
   const config = getConfig();
-  const formCard = createElement('div', { className: 'form-card' });
+  const formWrapper = createElement('div', { className: 'form-card' });
 
-  const brandBanner = createElement('div', { className: 'form-brand-banner' });
-  if (config.businessLogo) {
-    const logoImg = createElement('img', {
-      className: 'form-brand-logo',
-      src: config.businessLogo,
-      alt: config.businessName
-    });
-    logoImg.onerror = function () {
-      logoImg.remove();
-    };
-    brandBanner.appendChild(logoImg);
-  }
-  const brandNameEl = createElement('span', {
-    className: 'form-brand-name',
-    textContent: config.businessName
-  });
-  brandBanner.appendChild(brandNameEl);
-  formCard.appendChild(brandBanner);
+  const heroHeader = buildFormHeroHeader(config);
+  formWrapper.appendChild(heroHeader);
 
   const title = createElement('h2', {
-    className: 'form-title',
+    className: 'form-title gravity-text',
     textContent: 'Bienvenido'
   });
 
   const subtitle = createElement('p', {
-    className: 'form-subtitle',
-    textContent: 'Registra tus datos para activar tu pase digital y acumular sellos.'
+    className: 'form-subtitle gravity-text',
+    textContent: 'Activa tu tarjeta de sellos y acumula premios.'
   });
 
   const form = createElement('form', {
@@ -58,81 +52,160 @@ export function renderCustomerForm(container, onComplete) {
     }
   });
 
-  const nameGroup = createElement('div', { className: 'field-group' });
-  const nameLabel = createElement('label', {
-    className: 'field-label',
-    textContent: 'Tu Nombre Completo',
-    htmlFor: 'customer-name-input'
-  });
-  const nameInput = createElement('input', {
-    type: 'text',
+  const nameField = buildAnimatedField({
     id: 'customer-name-input',
-    className: 'field-input',
+    label: 'Tu Nombre Completo',
+    type: 'text',
     placeholder: 'Ej. Juan Perez',
     required: 'true',
-    autocomplete: 'name'
+    autocomplete: 'name',
+    stampIcon: config.stampIcon
   });
-  nameGroup.appendChild(nameLabel);
-  nameGroup.appendChild(nameInput);
 
-  const phoneGroup = createElement('div', { className: 'field-group' });
-  const phoneLabel = createElement('label', {
-    className: 'field-label',
-    textContent: 'WhatsApp (9 digitos)',
-    htmlFor: 'customer-phone-input'
-  });
-  const phoneInput = createElement('input', {
-    type: 'tel',
+  const phoneField = buildAnimatedField({
     id: 'customer-phone-input',
-    className: 'field-input',
+    label: 'WhatsApp (9 digitos)',
+    type: 'tel',
     placeholder: 'Ej. 987654321',
     pattern: '[0-9]{9,15}',
     required: 'true',
     inputmode: 'numeric',
-    autocomplete: 'tel'
+    autocomplete: 'tel',
+    stampIcon: config.stampIcon
   });
-  phoneGroup.appendChild(phoneLabel);
-  phoneGroup.appendChild(phoneInput);
 
-  const birthGroup = createElement('div', { className: 'field-group' });
-  const birthLabel = createElement('label', {
-    className: 'field-label',
-    textContent: 'Fecha de Cumpleanos (Opcional)',
-    htmlFor: 'customer-birth-input'
-  });
-  const birthInput = createElement('input', {
-    type: 'text',
+  const birthField = buildAnimatedField({
     id: 'customer-birth-input',
-    className: 'field-input',
+    label: 'Fecha de Cumpleanos (Opcional)',
+    type: 'text',
     placeholder: 'DD-MM-AAAA (Ej. 15-08-1998)',
     inputmode: 'numeric',
     maxlength: '10',
-    autocomplete: 'bday'
+    autocomplete: 'bday',
+    stampIcon: config.stampIcon
   });
 
-  birthInput.addEventListener('input', function () {
-    birthInput.value = formatBirthDateMask(birthInput.value);
+  birthField.input.addEventListener('input', function () {
+    birthField.input.value = formatBirthDateMask(birthField.input.value);
   });
-
-  birthGroup.appendChild(birthLabel);
-  birthGroup.appendChild(birthInput);
 
   const submitBtn = createElement('button', {
     type: 'submit',
-    className: 'btn-primary',
+    className: 'btn-primary btn-form-pill',
     textContent: 'Activar Mi Tarjeta'
   });
 
-  form.appendChild(nameGroup);
-  form.appendChild(phoneGroup);
-  form.appendChild(birthGroup);
+  form.appendChild(nameField.group);
+  form.appendChild(phoneField.group);
+  form.appendChild(birthField.group);
   form.appendChild(submitBtn);
 
-  formCard.appendChild(title);
-  formCard.appendChild(subtitle);
-  formCard.appendChild(form);
+  formWrapper.appendChild(title);
+  formWrapper.appendChild(subtitle);
+  formWrapper.appendChild(form);
 
-  container.appendChild(formCard);
+  container.appendChild(formWrapper);
+
+  activeGravityCleanup = attachGravityEgg(formWrapper);
+}
+
+function buildFormHeroHeader(config) {
+  const header = createElement('div', { className: 'form-hero-header' });
+  const bizName = config.businessName ? config.businessName : 'FidelizaCard';
+  const initials = bizName.slice(0, 2).toUpperCase();
+
+  if (config.businessLogo) {
+    const logoImg = createElement('img', {
+      className: 'card-hero-logo',
+      src: config.businessLogo,
+      alt: bizName
+    });
+    logoImg.onerror = function () {
+      const fallback = createElement('div', {
+        className: 'card-hero-logo-fallback',
+        textContent: initials
+      });
+      logoImg.replaceWith(fallback);
+    };
+    header.appendChild(logoImg);
+  } else {
+    header.appendChild(createElement('div', {
+      className: 'card-hero-logo-fallback',
+      textContent: initials
+    }));
+  }
+
+  header.appendChild(createElement('span', {
+    className: 'form-brand-name gravity-text',
+    textContent: bizName
+  }));
+
+  return header;
+}
+
+function buildAnimatedField(opts) {
+  const group = createElement('div', { className: 'field-group' });
+  const label = createElement('label', {
+    className: 'field-label gravity-text',
+    textContent: opts.label,
+    htmlFor: opts.id
+  });
+
+  const inputWrap = createElement('div', { className: 'field-input-wrap' });
+  const inputAttrs = {
+    type: opts.type,
+    id: opts.id,
+    className: 'field-input field-input-with-buddy',
+    placeholder: opts.placeholder
+  };
+
+  if (opts.pattern) {
+    inputAttrs.pattern = opts.pattern;
+  }
+  if (opts.required) {
+    inputAttrs.required = opts.required;
+  }
+  if (opts.inputmode) {
+    inputAttrs.inputmode = opts.inputmode;
+  }
+  if (opts.maxlength) {
+    inputAttrs.maxlength = opts.maxlength;
+  }
+  if (opts.autocomplete) {
+    inputAttrs.autocomplete = opts.autocomplete;
+  }
+
+  const input = createElement('input', inputAttrs);
+  const mirror = createElement('div', {
+    className: 'input-gravity-mirror',
+    'aria-hidden': 'true'
+  });
+  const buddy = createElement('span', {
+    className: 'input-jump-buddy',
+    'aria-hidden': 'true'
+  });
+  buddy.appendChild(createStampThemeIcon(opts.stampIcon, 'buddy-svg', 18));
+
+  input.addEventListener('input', function () {
+    triggerBuddyHop(buddy, inputWrap);
+  });
+
+  inputWrap.appendChild(input);
+  inputWrap.appendChild(mirror);
+  inputWrap.appendChild(buddy);
+
+  group.appendChild(label);
+  group.appendChild(inputWrap);
+
+  return { group: group, input: input };
+}
+
+function triggerBuddyHop(buddy, wrap) {
+  buddy.classList.remove('hop');
+  wrap.classList.remove('typing-pop');
+  void buddy.offsetWidth;
+  buddy.classList.add('hop');
+  wrap.classList.add('typing-pop');
 }
 
 function formatBirthDateMask(rawValue) {
@@ -161,39 +234,21 @@ function parseAndValidateBirthDate(maskedValue) {
   const month = parseInt(parts[1], 10);
   const year = parseInt(parts[2], 10);
 
-  if (parts[0].length !== 2) {
-    return { valid: false, isoValue: '' };
-  }
-  if (parts[1].length !== 2) {
-    return { valid: false, isoValue: '' };
-  }
-  if (parts[2].length !== 4) {
+  if (parts[0].length !== 2 || parts[1].length !== 2 || parts[2].length !== 4) {
     return { valid: false, isoValue: '' };
   }
 
-  if (isNaN(day) ? true : isNaN(month) ? true : isNaN(year)) {
+  if (isNaN(day) || isNaN(month) || isNaN(year)) {
     return { valid: false, isoValue: '' };
   }
 
   const currentYear = new Date().getFullYear();
-  if (year < 1920) {
-    return { valid: false, isoValue: '' };
-  }
-  if (year > currentYear) {
-    return { valid: false, isoValue: '' };
-  }
-  if (month < 1) {
-    return { valid: false, isoValue: '' };
-  }
-  if (month > 12) {
+  if (year < 1920 || year > currentYear || month < 1 || month > 12) {
     return { valid: false, isoValue: '' };
   }
 
   const maxDaysInMonth = new Date(year, month, 0).getDate();
-  if (day < 1) {
-    return { valid: false, isoValue: '' };
-  }
-  if (day > maxDaysInMonth) {
+  if (day < 1 || day > maxDaysInMonth) {
     return { valid: false, isoValue: '' };
   }
 
@@ -209,23 +264,11 @@ function parseAndValidateBirthDate(maskedValue) {
 
 function hasIncomingStampAction() {
   const urlParams = new URLSearchParams(window.location.search);
-  if (urlParams.has('welcome')) {
-    return true;
-  }
-  if (urlParams.has('dyn')) {
-    return true;
-  }
-  if (urlParams.has('rst')) {
-    return true;
-  }
-  if (urlParams.has('claim')) {
-    return true;
-  }
-  if (urlParams.has('scan')) {
-    return true;
-  }
-  if (urlParams.has('sello')) {
-    return true;
+  const keys = ['welcome', 'dyn', 'rst', 'claim', 'scan', 'sello'];
+  for (let i = 0; i < keys.length; i++) {
+    if (urlParams.has(keys[i])) {
+      return true;
+    }
   }
   return false;
 }
@@ -273,6 +316,11 @@ function handleSubmit(formElement, onComplete) {
       if (!savedCustomer) {
         showToast('No se pudo guardar la informacion', 'error');
         return;
+      }
+
+      if (typeof activeGravityCleanup === 'function') {
+        activeGravityCleanup();
+        activeGravityCleanup = null;
       }
 
       const incomingWithAction = hasIncomingStampAction();

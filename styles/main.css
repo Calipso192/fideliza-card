@@ -76,51 +76,41 @@ button {
 }
 
 .form-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-card);
-  border-radius: var(--radius-lg);
-  padding: 22px 18px;
-  box-shadow: var(--shadow-card);
+  background: transparent;
+  padding: 8px 4px;
+  width: 100%;
 }
 
-.form-brand-banner {
+.form-hero-header {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   margin-bottom: 14px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border-card);
-}
-
-.form-brand-logo {
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-md);
-  object-fit: cover;
-  border: 1px solid var(--border-card);
-  background: var(--bg-primary);
-  flex-shrink: 0;
+  text-align: center;
 }
 
 .form-brand-name {
-  font-size: 0.94rem;
-  font-weight: 800;
+  font-size: 1.05rem;
+  font-weight: 900;
   color: var(--text-primary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
 .form-title {
-  font-size: 1.28rem;
+  font-size: 1.32rem;
   font-weight: 800;
   color: var(--text-primary);
+  text-align: center;
   margin-bottom: 4px;
 }
 
 .form-subtitle {
   font-size: 0.84rem;
   color: var(--text-secondary);
-  margin-bottom: 16px;
+  text-align: center;
+  margin-bottom: 18px;
 }
 
 .field-group {
@@ -131,30 +121,142 @@ button {
 }
 
 .field-label {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 700;
   color: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
+  padding-left: 4px;
+}
+
+.field-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.field-input-wrap.typing-pop {
+  animation: inputPop 160ms ease-out;
 }
 
 .field-input {
   width: 100%;
   min-height: var(--touch-target-min);
-  background: var(--bg-primary);
-  border: 1px solid var(--border-card);
-  border-radius: var(--radius-md);
+  background: #ffffff;
+  border: 1.5px solid var(--border-card);
+  border-radius: 16px;
   padding: 0 14px;
   color: var(--text-primary);
   font-family: inherit;
   font-size: 0.96rem;
+  box-shadow: 0 2px 6px rgba(44, 34, 26, 0.04);
   transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.field-input-with-buddy {
+  padding-right: 42px;
 }
 
 .field-input:focus {
   outline: none;
   border-color: var(--border-focus);
   box-shadow: 0 0 0 3px var(--color-gold-glow);
+}
+
+.input-jump-buddy {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-gold);
+  opacity: 0.45;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity var(--transition-fast);
+}
+
+.field-input:focus + .input-jump-buddy {
+  opacity: 1;
+}
+
+.input-jump-buddy.hop {
+  animation: buddyJump 260ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes buddyJump {
+  0% {
+    transform: translateY(-50%) scale(1) rotate(0deg);
+  }
+  45% {
+    transform: translateY(-105%) scale(1.25) rotate(-12deg);
+  }
+  75% {
+    transform: translateY(-38%) scale(0.92) rotate(6deg);
+  }
+  100% {
+    transform: translateY(-50%) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes inputPop {
+  0% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.012);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.btn-form-pill {
+  border-radius: var(--radius-full);
+}
+
+.input-gravity-mirror {
+  position: absolute;
+  inset: 0;
+  padding: 0 42px 0 14px;
+  display: flex;
+  align-items: center;
+  font-size: 0.96rem;
+  color: var(--text-primary);
+  pointer-events: none;
+  opacity: 0;
+  overflow: visible;
+}
+
+.input-gravity-mirror.is-placeholder {
+  color: var(--text-muted);
+}
+
+.gravity-active .field-input {
+  color: transparent !important;
+  caret-color: transparent;
+}
+
+.gravity-active .field-input::placeholder {
+  color: transparent !important;
+}
+
+.gravity-active .input-gravity-mirror {
+  opacity: 1;
+}
+
+.gravity-char,
+.gravity-space {
+  display: inline-block;
+  white-space: pre;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 360ms ease;
+  transition-delay: var(--gd, 0ms);
+}
+
+.gravity-char.gravity-falling {
+  transform: translate3d(var(--gx, 40px), var(--gy, 140px), 0) rotate(var(--gr, 45deg));
+  opacity: 0.15;
 }
 
 .btn-primary {

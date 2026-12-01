@@ -28,22 +28,28 @@ export function openCustomerQrModal(customer, config) {
   modalContainer.setAttribute('aria-hidden', 'false');
 
   const dialog = createElement('div', { className: 'modal-dialog' });
+  dialog.addEventListener('click', function (e) {
+    e.stopPropagation();
+  });
+  modalContainer.onclick = closeOverlayModal;
+
   const header = createElement('div', { className: 'modal-header' });
   header.appendChild(createElement('h3', {
     className: 'modal-title',
-    textContent: 'Mi Codigo QR'
+    textContent: 'Mi Código QR'
   }));
   header.appendChild(createElement('button', {
     type: 'button',
     className: 'modal-close-btn',
     textContent: '✕',
+    'aria-label': 'Cerrar',
     onclick: closeOverlayModal
   }));
 
   const body = createElement('div', { className: 'modal-body customer-qr-body' });
   body.appendChild(createElement('p', {
     className: 'customer-qr-hint',
-    textContent: 'Muestra este QR en caja o al mesero para sumar sellos o canjear tu premio en ' + config.businessName + '.'
+    textContent: 'Muestra este QR en caja o al mesero para sumar tu sello.'
   }));
 
   const canvasFrame = createElement('div', { className: 'customer-qr-frame' });
@@ -53,7 +59,7 @@ export function openCustomerQrModal(customer, config) {
 
   const codeBadge = createElement('p', {
     className: 'customer-qr-code-label',
-    textContent: 'Tarjeta: ' + (customer.cardCode || 'LOCAL')
+    textContent: customer.cardCode || 'FC-LOCAL'
   });
   body.appendChild(codeBadge);
 

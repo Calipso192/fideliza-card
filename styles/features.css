@@ -322,11 +322,12 @@
 
 .customer-qr-frame {
   display: inline-flex;
-  padding: 12px;
+  padding: 16px;
   background: #ffffff;
-  border-radius: 14px;
+  border-radius: 16px;
   border: 1px solid var(--border-card);
-  margin-bottom: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+  margin-bottom: 12px;
 }
 
 .customer-qr-code-label {
@@ -381,23 +382,59 @@
   flex-shrink: 0;
 }
 
-.card-preset-midnight {
-  background: #1f2430 !important;
+body.card-preset-midnight {
+  background-color: #1f2430 !important;
   color: #f4f4f6 !important;
+  --bg-primary: #1f2430;
+  --bg-card: #282e3d;
+  --border-card: #384054;
+  --text-primary: #ffffff;
+  --text-secondary: #c8cdd8;
 }
 
-.card-preset-midnight .holder-name,
-.card-preset-midnight .holder-stamps-value,
-.card-preset-midnight .reward-capsule-name {
+body.card-preset-midnight .card-hero-title,
+body.card-preset-midnight .stamps-counter-caption {
   color: #ffffff !important;
 }
 
-.card-preset-sunset {
-  background: #f9e6d8 !important;
+body.card-preset-midnight .stamps-big-number {
+  color: #f39572 !important;
 }
 
-.card-preset-mint {
-  background: #e6f4ee !important;
+body.card-preset-midnight .stamps-reward-line {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  color: #ffffff !important;
+  font-weight: 700;
+}
+
+body.card-preset-midnight .slot-num {
+  color: #4a3e35 !important;
+}
+
+body.card-preset-midnight .post-redeem-review-box {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+body.card-preset-midnight .card-hero-subtitle,
+body.card-preset-midnight .stamps-holder-line,
+body.card-preset-midnight .footer-text {
+  color: #d6dbe6 !important;
+}
+
+body.card-preset-sunset {
+  background-color: #f9e6d8 !important;
+  --bg-primary: #f9e6d8;
+  --bg-card: #fff6ef;
+  --border-card: #ead1be;
+}
+
+body.card-preset-mint {
+  background-color: #e6f4ee !important;
+  --bg-primary: #e6f4ee;
+  --bg-card: #f4fbf8;
+  --border-card: #c5e3d6;
 }
 
 .promo-banner-card {
