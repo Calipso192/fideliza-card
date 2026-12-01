@@ -9,9 +9,10 @@
 
 export const CONFIG = {
   supabase: {
-    url: '',
-    anonKey: '',
-    localSlug: 'blap-street-food'
+    url: 'https://wldrmzyouqamxuauyzkc.supabase.co',
+    anonKey: 'sb_publishable_Xexdfrc29FuobqAy4aIWbw_lMkEVupV',
+    localSlug: 'blap-street-food',
+    vapidPublicKey: 'BN6nSUU12U_YZOL3kw0i4QGw15shVfXaVYEFrXu9Y8Ht2wiZihWm3aPh8AnRXsn6xRQ5UmK2cAaBmDhTycyWJNo'
   },
   business: {
     name: 'BLAP · STREET FOOD',

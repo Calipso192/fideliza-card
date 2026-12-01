@@ -24,12 +24,16 @@ export function isSupabaseConfigured() {
 
 function getBaseHeaders(bearerToken) {
   const cfg = getSupabaseConfig();
-  const token = bearerToken ? bearerToken : cfg.anonKey;
-  return {
+  const headers = {
     'Content-Type': 'application/json',
-    apikey: cfg.anonKey,
-    Authorization: 'Bearer ' + token
+    apikey: cfg.anonKey
   };
+  const isLegacyJwt = typeof cfg.anonKey === 'string' && cfg.anonKey.indexOf('eyJ') === 0;
+  const authToken = bearerToken ? bearerToken : (isLegacyJwt ? cfg.anonKey : '');
+  if (authToken) {
+    headers.Authorization = 'Bearer ' + authToken;
+  }
+  return headers;
 }
 
 export function getStaffSession() {

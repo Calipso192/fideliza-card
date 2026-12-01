@@ -28,6 +28,10 @@ import {
   syncCustomerFromBackend,
   claimDeliveryTokenRemote
 } from './services/supabase-client.js';
+import {
+  renderPushOptInBanner,
+  syncExistingPushSubscription
+} from './services/push-service.js';
 import { renderCustomerForm } from './components/customer-form.js';
 import { renderLoyaltyCard } from './components/loyalty-card.js';
 import { renderDemoFloatingBar } from './components/demo-bar.js';
@@ -126,6 +130,10 @@ function routeView() {
   if (!isDemoMode()) {
     checkBirthdayNotification(customer);
     checkInactivityReminder(customer);
+    if (customer.cardCode) {
+      renderPushOptInBanner(mainContainer, customer.cardCode);
+      syncExistingPushSubscription(customer.cardCode);
+    }
   }
 }
 

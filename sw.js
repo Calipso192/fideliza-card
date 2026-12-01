@@ -7,7 +7,7 @@
  * Reglas estrictas: Vanilla JS puro, cero barras verticales, maximo 300 lineas
  */
 
-const CACHE_NAME = 'fideliza-card-v8';
+const CACHE_NAME = 'fideliza-card-v12';
 
 const STATIC_ASSETS = [
   './',
@@ -22,6 +22,7 @@ const STATIC_ASSETS = [
   './scripts/app.js',
   './scripts/services/storage-service.js',
   './scripts/services/supabase-client.js',
+  './scripts/services/push-service.js',
   './scripts/components/customer-form.js',
   './scripts/components/loyalty-card.js',
   './scripts/components/card-customizer-modal.js',
@@ -124,6 +125,76 @@ self.addEventListener('fetch', function (event) {
           }
         }
       });
+    })
+  );
+});
+
+self.addEventListener('push', function (event) {
+  let payload = {
+    title: 'FidelizaCard',
+    body: 'Tienes una novedad en tu tarjeta.',
+    url: './',
+    tag: 'fideliza-push'
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && parsed.title) {
+        payload.title = parsed.title;
+      }
+      if (parsed && parsed.body) {
+        payload.body = parsed.body;
+      }
+      if (parsed && parsed.url) {
+        payload.url = parsed.url;
+      }
+      if (parsed && parsed.tag) {
+        payload.tag = parsed.tag;
+      }
+    } catch (e) {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: './assets/icon-192.png',
+      badge: './assets/icon-192.png',
+      tag: payload.tag,
+      renotify: true,
+      vibrate: [200, 100, 200],
+      requireInteraction: true,
+      data: { url: payload.url }
+    }).catch(function () {
+      return self.registration.showNotification(payload.title, {
+        body: payload.body,
+        icon: './assets/icon-192.png',
+        tag: payload.tag,
+        data: { url: payload.url }
+      });
+    })
+  );
+});
+
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  const targetUrl =
+    event.notification && event.notification.data && event.notification.data.url
+      ? event.notification.data.url
+      : './';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clientList) {
+      for (let i = 0; i < clientList.length; i++) {
+        const client = clientList[i];
+        if (client.url && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(targetUrl);
+      }
     })
   );
 });

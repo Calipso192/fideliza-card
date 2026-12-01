@@ -169,6 +169,7 @@
 .admin-form {
   display: flex;
   flex-direction: column;
+  gap: 14px;
 }
 
 .input-with-prefix {

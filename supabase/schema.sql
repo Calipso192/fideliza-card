@@ -167,7 +167,7 @@ CREATE OR REPLACE FUNCTION rpc_register_or_fetch_customer(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_local locales;
@@ -235,7 +235,9 @@ BEGIN
     'body', p.body,
     'cta_label', p.cta_label,
     'cta_url', p.cta_url,
-    'target_segment', p.target_segment
+    'target_segment', p.target_segment,
+    'ends_at', p.ends_at,
+    'created_at', p.created_at
   ) ORDER BY p.created_at DESC), '[]'::jsonb)
   INTO v_promos
   FROM promotions p
@@ -458,7 +460,7 @@ CREATE OR REPLACE FUNCTION rpc_staff_create_token(
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public
+SET search_path = public, extensions
 AS $$
 DECLARE
   v_staff local_staff;

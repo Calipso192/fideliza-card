@@ -9,9 +9,14 @@
 
 import { createElement, triggerHaptic } from '../utils/dom.js';
 import { createStampThemeIcon, createSocialIcon, createUiIcon } from '../utils/icons.js';
-import { getConfig, getCachedPromotions } from '../services/storage-service.js';
+import { getConfig } from '../services/storage-service.js';
 import { openRedeemModal } from './redeem-modal.js';
-import { openCustomerQrModal, openCardCustomizerModal } from './card-customizer-modal.js';
+import {
+  openCustomerQrModal,
+  openCardCustomizerModal,
+  openPromotionsModal,
+  getActivePromotions
+} from './card-customizer-modal.js';
 
 export function renderLoyaltyCard(container, customer, onUpdate) {
   if (!container) {
@@ -64,11 +69,6 @@ export function renderLoyaltyCard(container, customer, onUpdate) {
     }
   }
 
-  const promosBox = buildPromotionsBanner();
-  if (promosBox) {
-    wrapper.appendChild(promosBox);
-  }
-
   const bottomDock = buildBottomActionDock(config);
   wrapper.appendChild(bottomDock);
 
@@ -88,6 +88,26 @@ function applyBodyPresetClass(preset) {
 
 function buildHeroHeader(config, customer, currentCycle, onUpdate) {
   const header = createElement('header', { className: 'card-hero-header' });
+
+  const activePromos = getActivePromotions();
+  const notifBtn = createElement('button', {
+    type: 'button',
+    className: 'btn-hero-notif',
+    title: 'Ver ofertas y notificaciones',
+    'aria-label': 'Ver ofertas y notificaciones'
+  });
+  notifBtn.appendChild(createElement('span', { textContent: '🔔' }));
+  if (activePromos.length > 0) {
+    notifBtn.appendChild(createElement('span', {
+      className: 'notif-badge-count',
+      textContent: String(activePromos.length)
+    }));
+  }
+  notifBtn.addEventListener('click', function () {
+    triggerHaptic(25);
+    openPromotionsModal();
+  });
+  header.appendChild(notifBtn);
 
   if (config.allowCustomerCardStyles) {
     const styleBtn = createElement('button', {
@@ -374,22 +394,4 @@ function buildBottomActionDock(config) {
   }
 
   return dock;
-}
-
-function buildPromotionsBanner() {
-  const promos = getCachedPromotions();
-  if (!promos || promos.length === 0) {
-    return null;
-  }
-  const latest = promos[0];
-  const box = createElement('div', { className: 'promo-banner-card' });
-  box.appendChild(createElement('span', {
-    className: 'promo-banner-tag',
-    textContent: 'OFERTA DEL LOCAL'
-  }));
-  box.appendChild(createElement('h4', {
-    className: 'promo-banner-title',
-    textContent: latest.title || 'Promoción Especial'
-  }));
-  return box;
 }

@@ -9,6 +9,7 @@
 import { qs, createElement, showToast, triggerHaptic } from '../utils/dom.js';
 import { renderQRCode } from '../utils/qr-generator.js';
 import { saveCardCustomization } from '../services/supabase-client.js';
+import { getCachedPromotions } from '../services/storage-service.js';
 
 const CARD_PRESETS = [
   { id: 'classic', label: 'Clasico del Local', color: '#fffdf9' },
@@ -148,6 +149,116 @@ export function openCardCustomizerModal(customer, onUpdated) {
   dialog.appendChild(header);
   dialog.appendChild(body);
   dialog.appendChild(saveBtn);
+  modalContainer.appendChild(dialog);
+}
+
+export function getActivePromotions() {
+  const promos = getCachedPromotions();
+  if (!Array.isArray(promos) || promos.length === 0) {
+    return [];
+  }
+  const nowMs = Date.now();
+  const active = [];
+  for (let i = 0; i < promos.length; i++) {
+    const p = promos[i];
+    if (!p) {
+      continue;
+    }
+    if (p.ends_at && new Date(p.ends_at).getTime() <= nowMs) {
+      continue;
+    }
+    active.push(p);
+  }
+  return active;
+}
+
+function formatRemainingTime(endsAt) {
+  if (!endsAt) {
+    return 'Vigente';
+  }
+  const diffMs = new Date(endsAt).getTime() - Date.now();
+  if (diffMs <= 0) {
+    return 'Vencida';
+  }
+  const totalMins = Math.ceil(diffMs / 60000);
+  if (totalMins < 60) {
+    return 'Vence en ' + totalMins + ' min';
+  }
+  const totalHours = Math.floor(totalMins / 60);
+  if (totalHours < 24) {
+    const remMins = totalMins % 60;
+    return remMins > 0 ? 'Vence en ' + totalHours + ' h ' + remMins + ' m' : 'Vence en ' + totalHours + ' h';
+  }
+  const days = Math.floor(totalHours / 24);
+  const remHours = totalHours % 24;
+  return remHours > 0 ? 'Vence en ' + days + ' d ' + remHours + ' h' : 'Vence en ' + days + ' dias';
+}
+
+export function openPromotionsModal() {
+  const modalContainer = qs('#modal-container');
+  if (!modalContainer) {
+    return;
+  }
+
+  modalContainer.innerHTML = '';
+  modalContainer.classList.remove('hidden');
+  modalContainer.setAttribute('aria-hidden', 'false');
+
+  const dialog = createElement('div', { className: 'modal-dialog' });
+  dialog.addEventListener('click', function (e) {
+    e.stopPropagation();
+  });
+  modalContainer.onclick = closeOverlayModal;
+
+  const header = createElement('div', { className: 'modal-header' });
+  header.appendChild(createElement('h3', {
+    className: 'modal-title',
+    textContent: 'Ofertas y Avisos'
+  }));
+  header.appendChild(createElement('button', {
+    type: 'button',
+    className: 'modal-close-btn',
+    textContent: '✕',
+    'aria-label': 'Cerrar',
+    onclick: closeOverlayModal
+  }));
+
+  const body = createElement('div', { className: 'modal-body' });
+  const active = getActivePromotions();
+
+  if (active.length === 0) {
+    body.appendChild(createElement('p', {
+      className: 'customer-qr-hint',
+      textContent: 'No tienes ofertas vigentes en este momento. Activa las notificaciones para enterarte al instante.'
+    }));
+  } else {
+    const list = createElement('div', { className: 'promo-modal-list' });
+    for (let i = 0; i < active.length; i++) {
+      const promo = active[i];
+      const item = createElement('div', { className: 'promo-modal-item' });
+      const topRow = createElement('div', { className: 'promo-modal-top' });
+      topRow.appendChild(createElement('strong', {
+        className: 'promo-modal-title',
+        textContent: promo.title || 'Oferta Especial'
+      }));
+      topRow.appendChild(createElement('span', {
+        className: 'promo-modal-timer',
+        textContent: formatRemainingTime(promo.ends_at)
+      }));
+      item.appendChild(topRow);
+      if (promo.body) {
+        item.appendChild(createElement('p', {
+          className: 'promo-modal-body',
+          textContent: promo.body
+        }));
+      }
+      list.appendChild(item);
+    }
+    body.appendChild(list);
+  }
+
+  dialog.appendChild(header);
+  dialog.appendChild(body);
   modalContainer.appendChild(dialog);
 }
 

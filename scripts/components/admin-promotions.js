@@ -7,7 +7,13 @@
  */
 
 import { qs, createElement, showToast, triggerHaptic } from '../utils/dom.js';
-import { isSupabaseConfigured, callRpc, fetchStaffPromotions } from '../services/supabase-client.js';
+import { getSupabaseConfig } from '../config.js';
+import {
+  isSupabaseConfigured,
+  callRpc,
+  fetchStaffPromotions,
+  getStaffSession
+} from '../services/supabase-client.js';
 
 export function setupAdminPromotions() {
   const container = qs('#admin-promos-container');
@@ -65,6 +71,40 @@ function renderPromotionsPanel(container) {
   }
   renderSegButtons();
 
+  let selectedHours = 24;
+  const durLabel = createElement('label', {
+    className: 'field-label',
+    textContent: 'Duracion de la oferta'
+  });
+  const durRow = createElement('div', { className: 'dyn-stamps-selector' });
+  const durations = [
+    { hours: 6, label: '6 h' },
+    { hours: 12, label: '12 h' },
+    { hours: 24, label: '24 h' },
+    { hours: 48, label: '48 h' },
+    { hours: 72, label: '3 dias' },
+    { hours: 168, label: '7 dias' }
+  ];
+
+  function renderDurationButtons() {
+    durRow.innerHTML = '';
+    for (let i = 0; i < durations.length; i++) {
+      const dur = durations[i];
+      const btn = createElement('button', {
+        type: 'button',
+        className: 'dyn-stamp-btn' + (selectedHours === dur.hours ? ' active' : ''),
+        textContent: dur.label,
+        onclick: function () {
+          selectedHours = dur.hours;
+          triggerHaptic(20);
+          renderDurationButtons();
+        }
+      });
+      durRow.appendChild(btn);
+    }
+  }
+  renderDurationButtons();
+
   const submitBtn = createElement('button', {
     type: 'submit',
     className: 'btn-primary',
@@ -91,25 +131,64 @@ function renderPromotionsPanel(container) {
         p_title: title,
         p_body: body,
         p_target_segment: selectedSegment,
-        p_hours_valid: 72
+        p_hours_valid: selectedHours
       },
       true
     )
       .then(function () {
         triggerHaptic(50);
-        showToast('Oferta publicada para los clientes del local', 'success');
+        const sentTitle = title;
+        const sentBody = body;
+        const sentSegment = selectedSegment;
         titleInput.value = '';
         bodyInput.value = '';
         refreshPromosList(listBox);
+        dispatchPromotionPush(sentTitle, sentBody, sentSegment)
+          .then(function (sentCount) {
+            if (typeof sentCount === 'number') {
+              showToast('Oferta publicada y enviada por push a ' + sentCount + ' dispositivos', 'success');
+            } else {
+              showToast('Oferta publicada para los clientes del local', 'success');
+            }
+          })
+          .catch(function () {
+            showToast('Oferta publicada en tarjetas (push pendiente)', 'success');
+          });
       })
       .catch(function (err) {
         showToast(err && err.message ? err.message : 'No se pudo publicar la oferta', 'error');
       });
   });
 
-  form.appendChild(titleInput);
-  form.appendChild(bodyInput);
-  form.appendChild(segRow);
+  const titleGroup = createElement('div', { className: 'field-group' });
+  titleGroup.appendChild(createElement('label', {
+    className: 'field-label',
+    textContent: 'Titulo de la oferta'
+  }));
+  titleGroup.appendChild(titleInput);
+
+  const bodyGroup = createElement('div', { className: 'field-group' });
+  bodyGroup.appendChild(createElement('label', {
+    className: 'field-label',
+    textContent: 'Detalle para tus clientes'
+  }));
+  bodyGroup.appendChild(bodyInput);
+
+  const segGroup = createElement('div', { className: 'field-group' });
+  segGroup.appendChild(createElement('label', {
+    className: 'field-label',
+    textContent: 'Publico objetivo'
+  }));
+  segGroup.appendChild(segRow);
+
+  const durGroup = createElement('div', { className: 'field-group' });
+  durGroup.appendChild(durLabel);
+  durGroup.appendChild(durRow);
+
+  form.appendChild(titleGroup);
+  form.appendChild(bodyGroup);
+  form.appendChild(segGroup);
+  form.appendChild(durGroup);
   form.appendChild(submitBtn);
 
   container.appendChild(form);
@@ -135,12 +214,61 @@ function refreshPromosList(listBox) {
         const item = rows[i];
         const card = createElement('div', { className: 'promo-admin-item' });
         card.appendChild(createElement('strong', { textContent: item.title }));
+        const statusLabel = formatPromoRemainingAdmin(item.ends_at);
         card.appendChild(createElement('p', {
           className: 'section-desc',
-          textContent: item.body + ' · Segmento: ' + item.target_segment
+          textContent: item.body + ' · Segmento: ' + item.target_segment + ' · ' + statusLabel
         }));
         listBox.appendChild(card);
       }
     })
     .catch(function () {});
+}
+
+async function dispatchPromotionPush(title, body, targetSegment) {
+  const cfg = getSupabaseConfig();
+  const sess = getStaffSession();
+  if (!cfg.url || !cfg.anonKey || !sess || !sess.access_token) {
+    return null;
+  }
+  const url = cfg.url.replace(/\/$/, '') + '/functions/v1/send-push-notifications';
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: cfg.anonKey,
+      Authorization: 'Bearer ' + sess.access_token
+    },
+    body: JSON.stringify({
+      mode: 'promotion',
+      title: title,
+      body: body,
+      target_segment: targetSegment
+    })
+  });
+  if (!res.ok) {
+    return null;
+  }
+  const data = await res.json();
+  return data && typeof data.sent === 'number' ? data.sent : null;
+}
+
+function formatPromoRemainingAdmin(endsAt) {
+  if (!endsAt) {
+    return 'Activa';
+  }
+  const diffMs = new Date(endsAt).getTime() - Date.now();
+  if (diffMs <= 0) {
+    return 'Vencida';
+  }
+  const mins = Math.ceil(diffMs / 60000);
+  if (mins < 60) {
+    return 'Quedan ' + mins + ' min';
+  }
+  const hours = Math.ceil(mins / 60);
+  if (hours < 24) {
+    return 'Quedan ' + hours + ' h';
+  }
+  const days = Math.ceil(hours / 24);
+  return 'Quedan ' + days + ' d';
 }
