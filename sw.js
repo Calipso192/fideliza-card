@@ -7,7 +7,7 @@
  * Reglas estrictas: Vanilla JS puro, cero barras verticales, maximo 300 lineas
  */
 
-const CACHE_NAME = 'fideliza-card-v6';
+const CACHE_NAME = 'fideliza-card-v8';
 
 const STATIC_ASSETS = [
   './',
@@ -21,8 +21,10 @@ const STATIC_ASSETS = [
   './scripts/config.js',
   './scripts/app.js',
   './scripts/services/storage-service.js',
+  './scripts/services/supabase-client.js',
   './scripts/components/customer-form.js',
   './scripts/components/loyalty-card.js',
+  './scripts/components/card-customizer-modal.js',
   './scripts/components/redeem-modal.js',
   './scripts/components/redeem-views.js',
   './scripts/components/qr-scanner-modal.js',
@@ -30,6 +32,7 @@ const STATIC_ASSETS = [
   './scripts/components/demo-bar.js',
   './scripts/utils/dom.js',
   './scripts/utils/icons.js',
+  './scripts/utils/qr-generator.js',
   './scripts/utils/sound-fx.js',
   './scripts/utils/theme-applier.js',
   './assets/icon-192.png',

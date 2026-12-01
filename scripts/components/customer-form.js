@@ -8,7 +8,8 @@
  */
 
 import { createElement, showToast, triggerHaptic } from '../utils/dom.js';
-import { getConfig, saveCustomer } from '../services/storage-service.js';
+import { getConfig } from '../services/storage-service.js';
+import { registerCustomerWithBackend } from '../services/supabase-client.js';
 
 export function renderCustomerForm(container, onComplete) {
   if (!container) {
@@ -263,28 +264,32 @@ function handleSubmit(formElement, onComplete) {
     return;
   }
 
-  const saved = saveCustomer({
+  registerCustomerWithBackend({
     name: nameVal,
     whatsapp: rawPhone,
     birthdate: parsedBirth.isoValue
-  });
+  })
+    .then(function (savedCustomer) {
+      if (!savedCustomer) {
+        showToast('No se pudo guardar la informacion', 'error');
+        return;
+      }
 
-  if (!saved) {
-    showToast('No se pudo guardar la informacion', 'error');
-    return;
-  }
+      const incomingWithAction = hasIncomingStampAction();
 
-  const incomingWithAction = hasIncomingStampAction();
+      if (incomingWithAction) {
+        showToast('¡Tarjeta activada! Aplicando tu sello...', 'info');
+      } else {
+        showToast('¡Tarjeta activada! Muestra tu QR en caja para sumar sellos', 'success');
+      }
 
-  if (incomingWithAction) {
-    showToast('¡Tarjeta activada! Aplicando tu sello...', 'info');
-  } else {
-    showToast('¡Tarjeta activada! Escanea un QR en caja para sumar sellos', 'success');
-  }
+      triggerHaptic(50);
 
-  triggerHaptic(50);
-
-  if (typeof onComplete === 'function') {
-    onComplete(incomingWithAction);
-  }
+      if (typeof onComplete === 'function') {
+        onComplete(incomingWithAction);
+      }
+    })
+    .catch(function (err) {
+      showToast(err && err.message ? err.message : 'Error al registrar tarjeta', 'error');
+    });
 }

@@ -67,7 +67,7 @@ export function setupDeliveryDispatch(getBaseClientUrl) {
       const bizName = config.name ? config.name : 'nuestro local';
       const msg =
         '¡Hola! Gracias por tu pedido en ' + bizName + '. Suma tu sello aqui: ' + clientUrl;
-      window.open('https://wa.me/51' + rawPhone + '?text=' + encodeURIComponent(msg), '_blank');
+      window.open('https://wa.me/51' + rawPhone + '?text=' + encodeURIComponent(msg), '_blank', 'noopener,noreferrer');
       triggerHaptic(50);
       showToast('Enlace enviado a WhatsApp', 'success');
     });
@@ -159,7 +159,7 @@ export function setupStampsRestore(getBaseClientUrl) {
     }
   }
 
-  function buildSignedRestoreData() {
+  function buildSignedRestoreData(includePhoneInUrl) {
     const stamps = String(selectedRestoreCount);
     const now = Date.now();
     const expiresAt = now + 10 * 60 * 1000;
@@ -176,14 +176,14 @@ export function setupStampsRestore(getBaseClientUrl) {
       expiresAt;
 
     const rawPhone = phoneInput ? phoneInput.value.replace(/\D/g, '') : '';
-    if (rawPhone.length >= 9) {
+    if (includePhoneInUrl && rawPhone.length >= 9) {
       url = url + '&tel=' + rawPhone;
     }
     return { url: url, stamps: stamps, phone: rawPhone };
   }
 
   function paintRestoreQr() {
-    const data = buildSignedRestoreData();
+    const data = buildSignedRestoreData(false);
     renderQRCode(canvas, data.url);
     if (caption) {
       const unitLabel = Number(data.stamps) === 1 ? ' sello ' : ' sellos ';
@@ -215,7 +215,7 @@ export function setupStampsRestore(getBaseClientUrl) {
 
   if (btnSendWa) {
     btnSendWa.addEventListener('click', function () {
-      const data = buildSignedRestoreData();
+      const data = buildSignedRestoreData(true);
       if (data.phone.length < 9) {
         showToast('Ingresa el WhatsApp del cliente para envio remoto', 'error');
         return;
@@ -226,7 +226,7 @@ export function setupStampsRestore(getBaseClientUrl) {
         bizName +
         '. Abre este enlace unico (valido 10 min): ' +
         data.url;
-      window.open('https://wa.me/51' + data.phone + '?text=' + encodeURIComponent(msg), '_blank');
+      window.open('https://wa.me/51' + data.phone + '?text=' + encodeURIComponent(msg), '_blank', 'noopener,noreferrer');
       triggerHaptic(50);
       showToast('Enlace firmado enviado por WhatsApp', 'success');
     });
@@ -234,7 +234,7 @@ export function setupStampsRestore(getBaseClientUrl) {
 
   if (btnCopyLink) {
     btnCopyLink.addEventListener('click', function () {
-      copyText(buildSignedRestoreData().url, 'Enlace firmado de reposicion copiado');
+      copyText(buildSignedRestoreData(true).url, 'Enlace firmado de reposicion copiado');
       flashButtonCopied(btnCopyLink, 'copy', 'Copiar Enlace');
     });
   }

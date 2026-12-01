@@ -10,6 +10,7 @@
 import { getBusinessConfig } from '../config.js';
 
 const KEY_CUSTOMER = 'fideliza_customer';
+const KEY_PROMOS = 'fideliza_active_promos';
 const KEY_USED_TOKENS = 'fideliza_used_tokens';
 const KEY_DEMO_AUTH_UNTIL = 'fideliza_demo_auth_until';
 const KEY_DEMO_ACTIVE = 'fideliza_demo_session_active';
@@ -27,7 +28,9 @@ export function getConfig() {
     stampIcon: b.stampIcon ? b.stampIcon : 'burger',
     targetStamps: b.targetStamps ? Number(b.targetStamps) : 8,
     rewardDescription: b.rewardDescription ? b.rewardDescription : 'Premio sorpresa',
-    cashierPin: b.cashierPin ? String(b.cashierPin) : '1234',
+    allowCustomerCardStyles: b.allowCustomerCardStyles !== false,
+    cashierPinHash: b.cashierPinHash ? String(b.cashierPinHash) : '',
+    cashierPin: b.cashierPin ? String(b.cashierPin) : '',
     whatsappDelivery: b.whatsappDelivery ? b.whatsappDelivery : '',
     whatsappMessage: b.whatsappMessage ? b.whatsappMessage : '',
     googleMapsReviewUrl: b.googleMapsReviewUrl ? b.googleMapsReviewUrl : '',
@@ -124,7 +127,32 @@ function normalizeCustomerFields(obj) {
       obj.birthdate = obj.birthday;
     }
   }
+  if (!obj.cardCode) {
+    obj.cardCode = generateLocalCardCode();
+  }
+  if (!obj.cardCustomization) {
+    obj.cardCustomization = { stylePreset: 'classic', accentHex: '' };
+  }
   return obj;
+}
+
+function generateLocalCardCode() {
+  const bytes = new Uint8Array(6);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  return (
+    'FC-' +
+    Array.from(bytes)
+      .map(function (b) {
+        return b.toString(16).padStart(2, '0').toUpperCase();
+      })
+      .join('')
+  );
 }
 
 export function getCustomer() {
@@ -203,6 +231,9 @@ export function markTokenUsed(token) {
   const list = getUsedTokens();
   if (list.indexOf(token) === -1) {
     list.push(token);
+    if (list.length > 200) {
+      list.splice(0, list.length - 200);
+    }
     try {
       localStorage.setItem(KEY_USED_TOKENS, JSON.stringify(list));
     } catch (err) {
@@ -360,4 +391,54 @@ export function claimRewardAndNewCycle() {
   customer.lastVisitDate = new Date().toISOString().split('T')[0];
   saveCustomer(customer);
   return true;
+}
+
+export async function verifyCashierPin(inputPin) {
+  const candidate = inputPin ? String(inputPin) : '';
+  if (!candidate) {
+    return false;
+  }
+  const config = getConfig();
+  if (config.cashierPin) {
+    return candidate === config.cashierPin;
+  }
+  const expectedHash = config.cashierPinHash
+    ? config.cashierPinHash.toLowerCase()
+    : '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';
+
+  if (typeof crypto !== 'undefined') {
+    if (crypto.subtle && typeof TextEncoder !== 'undefined') {
+      try {
+        const bytes = new TextEncoder().encode(candidate);
+        const digest = await crypto.subtle.digest('SHA-256', bytes);
+        const hashHex = Array.from(new Uint8Array(digest))
+          .map(function (b) {
+            return b.toString(16).padStart(2, '0');
+          })
+          .join('');
+        return hashHex === expectedHash;
+      } catch (e) {
+        return false;
+      }
+    }
+  }
+  return false;
+}
+
+export function getCachedPromotions() {
+  try {
+    const raw = localStorage.getItem(KEY_PROMOS);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+export function setCachedPromotions(list) {
+  try {
+    localStorage.setItem(KEY_PROMOS, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch (e) {
+    // Ignorar cuota
+  }
 }

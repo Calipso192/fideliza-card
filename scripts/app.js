@@ -23,6 +23,11 @@ import {
   isDemoMode
 } from './services/storage-service.js';
 import { getNotificationTemplates, formatNotificationText } from './config.js';
+import {
+  isSupabaseConfigured,
+  syncCustomerFromBackend,
+  claimDeliveryTokenRemote
+} from './services/supabase-client.js';
 import { renderCustomerForm } from './components/customer-form.js';
 import { renderLoyaltyCard } from './components/loyalty-card.js';
 import { renderDemoFloatingBar } from './components/demo-bar.js';
@@ -31,14 +36,30 @@ const KEY_LAST_BDAY_TOAST = 'fideliza_last_bday_toast';
 const KEY_LAST_IDLE_TOAST = 'fideliza_last_idle_toast';
 
 document.addEventListener('DOMContentLoaded', function () {
+  registerClientServiceWorker();
   initApp();
 });
+
+function registerClientServiceWorker() {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    });
+  }
+}
 
 function initApp() {
   applyBusinessTheme();
   handleDemoEntry();
   processUrlParameters(window.location.search, true, false);
   routeView();
+  if (isSupabaseConfigured() && !isDemoMode()) {
+    syncCustomerFromBackend().then(function (synced) {
+      if (synced) {
+        routeView();
+      }
+    }).catch(function () {});
+  }
 }
 
 function handleDemoEntry() {
@@ -223,7 +244,20 @@ function processUrlParameters(rawInput, isFromBrowserUrl, isFreshSignup) {
     }
   } else if (claim) {
     recognizedParam = true;
-    if (isTokenUsed(claim)) {
+    if (isSupabaseConfigured() && !isDemoMode()) {
+      claimDeliveryTokenRemote(claim)
+        .then(function (res) {
+          if (res && res.success) {
+            syncCustomerFromBackend().then(function () {
+              notifyStampSuccess(res, '¡Sello de pedido sumado con exito!');
+              routeView();
+            });
+          }
+        })
+        .catch(function (err) {
+          showToast(err && err.message ? err.message : 'Enlace ya usado o caducado', 'warning');
+        });
+    } else if (isTokenUsed(claim)) {
       showToast('Este sello de pedido ya fue reclamado', 'warning');
     } else {
       markTokenUsed(claim);

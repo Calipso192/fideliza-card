@@ -9,8 +9,13 @@
 
 import { createElement, showToast, triggerHaptic } from '../utils/dom.js';
 import { playKeyTap, playErrorBeep } from '../utils/sound-fx.js';
-import { getConfig, getOrCreateRewardVoucherCode } from '../services/storage-service.js';
+import { getConfig, getOrCreateRewardVoucherCode, verifyCashierPin } from '../services/storage-service.js';
 import { createSlideConfirm } from './slide-confirm.js';
+
+const KEY_PIN_ATTEMPTS = 'fideliza_pin_attempts';
+const KEY_PIN_LOCK_UNTIL = 'fideliza_pin_lock_until';
+const MAX_PIN_ATTEMPTS = 4;
+const PIN_LOCK_MS = 60000;
 
 export function buildDialogHeader(titleText, onClose) {
   const header = createElement('div', { className: 'modal-header' });
@@ -30,9 +35,8 @@ export function buildDialogHeader(titleText, onClose) {
 }
 
 export function renderPinPadView(modalContainer, callbacks) {
-  const config = getConfig();
-  const expectedPin = config.cashierPin ? String(config.cashierPin) : '1234';
   let enteredPin = '';
+  let isCheckingPin = false;
 
   modalContainer.innerHTML = '';
 
@@ -66,7 +70,28 @@ export function renderPinPadView(modalContainer, callbacks) {
     }
   }
 
+  function getLockRemainingSec() {
+    try {
+      const until = Number(sessionStorage.getItem(KEY_PIN_LOCK_UNTIL) || '0');
+      if (Date.now() < until) {
+        return Math.ceil((until - Date.now()) / 1000);
+      }
+    } catch (e) {
+      // Ignorar si sessionStorage no esta disponible
+    }
+    return 0;
+  }
+
   function handleDigitPress(digit) {
+    if (isCheckingPin) {
+      return;
+    }
+    const lockSec = getLockRemainingSec();
+    if (lockSec > 0) {
+      playErrorBeep();
+      showToast('Demasiados intentos. Espera ' + lockSec + 's', 'warning');
+      return;
+    }
     if (enteredPin.length >= 4) {
       return;
     }
@@ -76,19 +101,43 @@ export function renderPinPadView(modalContainer, callbacks) {
     refreshDots();
 
     if (enteredPin.length === 4) {
-      if (enteredPin === expectedPin) {
-        triggerHaptic(40);
-        renderSalonSlideConfirmView(modalContainer, callbacks);
-      } else {
-        playErrorBeep();
-        triggerHaptic(80);
-        dialog.classList.remove('modal-shake');
-        void dialog.offsetWidth;
-        dialog.classList.add('modal-shake');
-        showToast('PIN de cajero incorrecto', 'error');
-        enteredPin = '';
-        refreshDots();
-      }
+      isCheckingPin = true;
+      const attempt = enteredPin;
+      verifyCashierPin(attempt).then(function (isValid) {
+        isCheckingPin = false;
+        if (isValid) {
+          try {
+            sessionStorage.removeItem(KEY_PIN_ATTEMPTS);
+            sessionStorage.removeItem(KEY_PIN_LOCK_UNTIL);
+          } catch (e) {
+            // Limpieza silenciosa
+          }
+          triggerHaptic(40);
+          renderSalonSlideConfirmView(modalContainer, callbacks);
+        } else {
+          playErrorBeep();
+          triggerHaptic(80);
+          dialog.classList.remove('modal-shake');
+          void dialog.offsetWidth;
+          dialog.classList.add('modal-shake');
+          let attempts = 1;
+          try {
+            attempts = Number(sessionStorage.getItem(KEY_PIN_ATTEMPTS) || '0') + 1;
+            if (attempts >= MAX_PIN_ATTEMPTS) {
+              sessionStorage.setItem(KEY_PIN_LOCK_UNTIL, String(Date.now() + PIN_LOCK_MS));
+              sessionStorage.setItem(KEY_PIN_ATTEMPTS, '0');
+              showToast('Bloqueado por 60s por intentos fallidos', 'error');
+            } else {
+              sessionStorage.setItem(KEY_PIN_ATTEMPTS, String(attempts));
+              showToast('PIN incorrecto (' + attempts + '/' + MAX_PIN_ATTEMPTS + ')', 'error');
+            }
+          } catch (e) {
+            showToast('PIN de cajero incorrecto', 'error');
+          }
+          enteredPin = '';
+          refreshDots();
+        }
+      });
     }
   }
 

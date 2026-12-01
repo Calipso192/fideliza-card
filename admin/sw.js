@@ -7,7 +7,7 @@
  * Reglas estrictas: Vanilla JS puro, cero barras verticales, maximo 300 lineas
  */
 
-const ADMIN_CACHE_NAME = 'fideliza-admin-v6';
+const ADMIN_CACHE_NAME = 'fideliza-admin-v8';
 
 const ADMIN_ASSETS = [
   './',
@@ -15,13 +15,18 @@ const ADMIN_ASSETS = [
   './manifest.json',
   '../styles/variables.css',
   '../styles/main.css',
+  '../styles/modals.css',
   '../styles/admin.css',
   '../styles/features.css',
   '../scripts/config.js',
   '../scripts/admin.js',
   '../scripts/services/storage-service.js',
+  '../scripts/services/supabase-client.js',
+  '../scripts/components/admin-scanner.js',
+  '../scripts/components/admin-promotions.js',
   '../scripts/components/admin-ops.js',
   '../scripts/components/admin-demo-sim.js',
+  '../scripts/components/qr-scanner-modal.js',
   '../scripts/utils/dom.js',
   '../scripts/utils/icons.js',
   '../scripts/utils/qr-generator.js',

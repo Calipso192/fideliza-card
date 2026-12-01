@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://api.qrserver.com https://quickchart.io; connect-src 'self' https://*.supabase.co; media-src 'self' blob:; object-src 'none'; base-uri 'self';">
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#f7f3eb">
   <meta name="description" content="Panel operativo de mostrador, QR dinamico y despacho para FidelizaCard">
@@ -17,6 +18,7 @@
 
   <link rel="stylesheet" href="../styles/variables.css">
   <link rel="stylesheet" href="../styles/main.css">
+  <link rel="stylesheet" href="../styles/modals.css">
   <link rel="stylesheet" href="../styles/admin.css">
   <link rel="stylesheet" href="../styles/features.css">
 </head>
@@ -38,16 +40,29 @@
     </header>
 
     <nav class="admin-tabs" aria-label="Secciones del panel">
-      <button type="button" class="tab-btn active" data-tab="tab-dynamic-qr">Dinamico</button>
+      <button type="button" class="tab-btn active" data-tab="tab-scan">Escanear</button>
       <button type="button" class="tab-btn" data-tab="tab-delivery">Delivery</button>
+      <button type="button" class="tab-btn" data-tab="tab-promos">Ofertas</button>
+      <button type="button" class="tab-btn" data-tab="tab-dynamic-qr">Dinamico</button>
       <button type="button" class="tab-btn" data-tab="tab-restore">Reponer</button>
       <button type="button" class="tab-btn" data-tab="tab-qr">QR Fijo</button>
       <button type="button" class="tab-btn" data-tab="tab-demo">Demo</button>
     </nav>
 
     <main class="admin-main">
+      <!-- Seccion 0: Escaner de Tarjeta del Cliente -->
+      <section id="tab-scan" class="tab-content active">
+        <div class="admin-card">
+          <div class="card-header">
+            <h2 class="section-title">Escanear Tarjeta de Cliente</h2>
+            <p class="section-desc">Escanea el QR del cliente para sumar sellos o canjear premios con auditoria.</p>
+          </div>
+          <div id="admin-scanner-container"></div>
+        </div>
+      </section>
+
       <!-- Seccion 1: QR Dinamico Multi-Sello -->
-      <section id="tab-dynamic-qr" class="tab-content active">
+      <section id="tab-dynamic-qr" class="tab-content hidden">
         <div class="admin-card">
           <div class="card-header">
             <h2 class="section-title">QR Dinamico de Cobro</h2>
@@ -239,6 +254,17 @@
           <div id="demo-sim-container"></div>
         </div>
       </section>
+
+      <!-- Seccion 6: Ofertas y Promociones -->
+      <section id="tab-promos" class="tab-content hidden">
+        <div class="admin-card">
+          <div class="card-header">
+            <h2 class="section-title">Ofertas del Local</h2>
+            <p class="section-desc">Publica promociones visibles en la tarjeta de tus clientes.</p>
+          </div>
+          <div id="admin-promos-container"></div>
+        </div>
+      </section>
     </main>
 
     <footer class="admin-footer">
@@ -246,15 +272,8 @@
     </footer>
   </div>
 
+  <div id="modal-container" class="modal-overlay hidden" aria-hidden="true"></div>
   <div id="toast-container" class="toast-stack" aria-live="polite"></div>
-
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('./sw.js').catch(function () {});
-      });
-    }
-  </script>
 
   <script type="module" src="../scripts/admin.js"></script>
 </body>

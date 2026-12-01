@@ -10,9 +10,9 @@
 
 import { createElement, triggerHaptic } from '../utils/dom.js';
 import { createStampThemeIcon, createSocialIcon, createUiIcon } from '../utils/icons.js';
-import { getConfig } from '../services/storage-service.js';
+import { getConfig, getCachedPromotions } from '../services/storage-service.js';
 import { openRedeemModal } from './redeem-modal.js';
-import { openQrScannerModal } from './qr-scanner-modal.js';
+import { openCustomerQrModal, openCardCustomizerModal } from './card-customizer-modal.js';
 
 export function renderLoyaltyCard(container, customer, onUpdate, onScanDecoded) {
   if (!container) {
@@ -33,7 +33,11 @@ export function renderLoyaltyCard(container, customer, onUpdate, onScanDecoded) 
   container.innerHTML = '';
 
   const wrapper = createElement('div', { className: 'wallet-pass-wrapper' });
-  const card = createElement('div', { className: 'loyalty-card' });
+  const preset =
+    customer.cardCustomization && customer.cardCustomization.stylePreset
+      ? customer.cardCustomization.stylePreset
+      : 'classic';
+  const card = createElement('div', { className: 'loyalty-card card-preset-' + preset });
 
   const cardHeader = buildBrandHeader(config, currentCycle);
   card.appendChild(cardHeader);
@@ -56,8 +60,13 @@ export function renderLoyaltyCard(container, customer, onUpdate, onScanDecoded) 
         wrapper.appendChild(reviewBox);
       }
     }
-    const actionsRow = buildPassActionsRow(config, onScanDecoded);
+    const actionsRow = buildPassActionsRow(customer, config, onUpdate);
     wrapper.appendChild(actionsRow);
+  }
+
+  const promosBox = buildPromotionsBanner();
+  if (promosBox) {
+    wrapper.appendChild(promosBox);
   }
 
   const socialsBar = buildSocialsFooter(config.socials);
@@ -251,21 +260,34 @@ function buildPostRedeemReviewBox(mapsUrl) {
   return box;
 }
 
-function buildPassActionsRow(config, onScanDecoded) {
+function buildPassActionsRow(customer, config, onUpdate) {
   const row = createElement('div', { className: 'pass-actions-row' });
 
-  const scanBtn = createElement('button', {
+  const qrBtn = createElement('button', {
     type: 'button',
     className: 'btn-scan-pill'
   });
-  scanBtn.appendChild(createUiIcon('qr', '', 20));
-  scanBtn.appendChild(createElement('span', { textContent: 'Escanear QR' }));
+  qrBtn.appendChild(createUiIcon('qr', '', 20));
+  qrBtn.appendChild(createElement('span', { textContent: 'Mi QR' }));
 
-  scanBtn.addEventListener('click', function () {
+  qrBtn.addEventListener('click', function () {
     triggerHaptic(40);
-    openQrScannerModal(onScanDecoded);
+    openCustomerQrModal(customer, config);
   });
-  row.appendChild(scanBtn);
+  row.appendChild(qrBtn);
+
+  if (config.allowCustomerCardStyles) {
+    const styleBtn = createElement('button', {
+      type: 'button',
+      className: 'btn-style-pill',
+      textContent: 'Estilo'
+    });
+    styleBtn.addEventListener('click', function () {
+      triggerHaptic(25);
+      openCardCustomizerModal(customer, onUpdate);
+    });
+    row.appendChild(styleBtn);
+  }
 
   if (config.whatsappDelivery) {
     const cleanPhone = String(config.whatsappDelivery).replace(/\D/g, '');
@@ -331,4 +353,26 @@ function buildSocialsFooter(socials) {
 
   bar.appendChild(list);
   return bar;
+}
+
+function buildPromotionsBanner() {
+  const promos = getCachedPromotions();
+  if (!promos || promos.length === 0) {
+    return null;
+  }
+  const latest = promos[0];
+  const box = createElement('div', { className: 'promo-banner-card' });
+  box.appendChild(createElement('span', {
+    className: 'promo-banner-tag',
+    textContent: 'OFERTA DEL LOCAL'
+  }));
+  box.appendChild(createElement('h4', {
+    className: 'promo-banner-title',
+    textContent: latest.title || 'Promocion Especial'
+  }));
+  box.appendChild(createElement('p', {
+    className: 'promo-banner-body',
+    textContent: latest.body || ''
+  }));
+  return box;
 }

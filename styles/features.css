@@ -309,3 +309,122 @@
   background: rgba(184, 74, 57, 0.85);
   border-color: rgba(255, 253, 249, 0.25);
 }
+
+.customer-qr-body {
+  text-align: center;
+}
+
+.customer-qr-hint {
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+  margin-bottom: 14px;
+}
+
+.customer-qr-frame {
+  display: inline-flex;
+  padding: 12px;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid var(--border-card);
+  margin-bottom: 10px;
+}
+
+.customer-qr-code-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+
+.btn-style-pill {
+  padding: 10px 14px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.customizer-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.customizer-preset-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--border-card);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.customizer-preset-btn.active {
+  border-color: var(--color-gold);
+  box-shadow: 0 0 0 2px var(--color-gold-glow);
+}
+
+.customizer-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  flex-shrink: 0;
+}
+
+.card-preset-midnight {
+  background: #1f2430 !important;
+  color: #f4f4f6 !important;
+}
+
+.card-preset-midnight .holder-name,
+.card-preset-midnight .holder-stamps-value,
+.card-preset-midnight .reward-capsule-name {
+  color: #ffffff !important;
+}
+
+.card-preset-sunset {
+  background: #f9e6d8 !important;
+}
+
+.card-preset-mint {
+  background: #e6f4ee !important;
+}
+
+.promo-banner-card {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-card);
+}
+
+.promo-banner-tag {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--color-gold);
+  margin-bottom: 4px;
+}
+
+.promo-banner-title {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.promo-banner-body {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}

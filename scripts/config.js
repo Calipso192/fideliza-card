@@ -8,13 +8,19 @@
  */
 
 export const CONFIG = {
+  supabase: {
+    url: '',
+    anonKey: '',
+    localSlug: 'blap-street-food'
+  },
   business: {
     name: 'BLAP · STREET FOOD',
     logo: 'assets/logo.png',
     stampIcon: 'burger',
     targetStamps: 8,
     rewardDescription: '1 Hamburguesa Clasica + Gaseosa',
-    cashierPin: '1234',
+    allowCustomerCardStyles: true,
+    cashierPinHash: '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4',
     whatsappDelivery: '51918760291',
     whatsappMessage: '¡Hola! Quiero hacer un pedido por delivery y sumar sellos a mi tarjeta.',
     googleMapsReviewUrl: 'https://maps.google.com',
@@ -44,6 +50,10 @@ export const CONFIG = {
 
 export function getBusinessConfig() {
   return CONFIG.business;
+}
+
+export function getSupabaseConfig() {
+  return CONFIG.supabase ? CONFIG.supabase : { url: '', anonKey: '', localSlug: '' };
 }
 
 export function getBusinessTheme() {

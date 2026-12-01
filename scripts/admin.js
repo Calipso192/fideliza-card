@@ -12,6 +12,8 @@ import { qs, qsa, createElement, showToast, triggerHaptic } from './utils/dom.js
 import { createUiIcon } from './utils/icons.js';
 import { applyBusinessTheme } from './utils/theme-applier.js';
 import { getBusinessConfig } from './config.js';
+import { verifyCashierPin } from './services/storage-service.js';
+import { isSupabaseConfigured, getStaffSession, signInStaff } from './services/supabase-client.js';
 import { renderQRCode } from './utils/qr-generator.js';
 import {
   setupDeliveryDispatch,
@@ -19,19 +21,181 @@ import {
   setupCounterQr
 } from './components/admin-ops.js';
 import { renderAdminDemoSimulator } from './components/admin-demo-sim.js';
+import { setupAdminScanner } from './components/admin-scanner.js';
+import { setupAdminPromotions } from './components/admin-promotions.js';
+
+const KEY_ADMIN_UNLOCKED = 'fideliza_admin_unlocked';
+const KEY_ADMIN_PIN_ATTEMPTS = 'fideliza_admin_pin_attempts';
+const KEY_ADMIN_PIN_LOCK = 'fideliza_admin_pin_lock';
 
 let dynamicTimerInterval = null;
 let selectedDynamicStamps = 1;
 
 document.addEventListener('DOMContentLoaded', function () {
-  initAdmin();
+  registerAdminServiceWorker();
+  if (isAdminUnlocked()) {
+    initAdmin();
+  } else {
+    renderAdminPinGate();
+  }
 });
+
+function registerAdminServiceWorker() {
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function () {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    });
+  }
+}
+
+function isAdminUnlocked() {
+  if (isSupabaseConfigured()) {
+    return Boolean(getStaffSession());
+  }
+  try {
+    return sessionStorage.getItem(KEY_ADMIN_UNLOCKED) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function renderAdminPinGate() {
+  applyBusinessTheme();
+  const appRoot = qs('#admin-app');
+  if (appRoot) {
+    appRoot.classList.add('hidden');
+  }
+
+  const gate = createElement('div', {
+    id: 'admin-pin-gate',
+    className: 'admin-pin-gate'
+  });
+  const card = createElement('div', { className: 'admin-card admin-pin-card' });
+  const usingSupabase = isSupabaseConfigured();
+  const title = createElement('h2', {
+    className: 'section-title',
+    textContent: usingSupabase ? 'Iniciar Sesion de Caja' : 'Acceso a Caja'
+  });
+  const desc = createElement('p', {
+    className: 'section-desc',
+    textContent: usingSupabase
+      ? 'Usa tu cuenta de personal autorizado del local.'
+      : 'Ingresa el PIN de cajero para abrir el panel operativo.'
+  });
+  const form = createElement('form', { className: 'admin-form' });
+  let emailInput = null;
+  if (usingSupabase) {
+    emailInput = createElement('input', {
+      type: 'email',
+      className: 'field-input',
+      placeholder: 'Correo de caja / mesero',
+      autocomplete: 'username',
+      required: 'true'
+    });
+  }
+  const input = createElement('input', {
+    type: 'password',
+    inputmode: usingSupabase ? 'text' : 'numeric',
+    maxlength: usingSupabase ? '64' : '8',
+    className: 'field-input',
+    placeholder: usingSupabase ? 'Contrasena' : 'PIN de caja',
+    autocomplete: usingSupabase ? 'current-password' : 'off',
+    required: 'true'
+  });
+  const submitBtn = createElement('button', {
+    type: 'submit',
+    className: 'btn-primary',
+    textContent: usingSupabase ? 'Entrar al Panel' : 'Desbloquear Caja'
+  });
+
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (usingSupabase && emailInput) {
+      const emailVal = emailInput.value ? emailInput.value.trim() : '';
+      const passVal = input.value ? input.value : '';
+      signInStaff(emailVal, passVal)
+        .then(function () {
+          gate.remove();
+          if (appRoot) {
+            appRoot.classList.remove('hidden');
+          }
+          triggerHaptic(40);
+          initAdmin();
+        })
+        .catch(function (err) {
+          triggerHaptic(80);
+          showToast(err && err.message ? err.message : 'Credenciales incorrectas', 'error');
+        });
+      return;
+    }
+    let lockUntil = 0;
+    try {
+      lockUntil = Number(sessionStorage.getItem(KEY_ADMIN_PIN_LOCK) || '0');
+    } catch (err) {
+      lockUntil = 0;
+    }
+    if (Date.now() < lockUntil) {
+      const rem = Math.ceil((lockUntil - Date.now()) / 1000);
+      showToast('Demasiados intentos. Espera ' + rem + 's', 'warning');
+      return;
+    }
+
+    const val = input.value ? input.value.trim() : '';
+    verifyCashierPin(val).then(function (ok) {
+      if (ok) {
+        try {
+          sessionStorage.setItem(KEY_ADMIN_UNLOCKED, '1');
+          sessionStorage.removeItem(KEY_ADMIN_PIN_ATTEMPTS);
+          sessionStorage.removeItem(KEY_ADMIN_PIN_LOCK);
+        } catch (err) {
+          // Ignorar si sessionStorage esta bloqueado
+        }
+        gate.remove();
+        if (appRoot) {
+          appRoot.classList.remove('hidden');
+        }
+        triggerHaptic(40);
+        initAdmin();
+      } else {
+        triggerHaptic(80);
+        input.value = '';
+        try {
+          const attempts = Number(sessionStorage.getItem(KEY_ADMIN_PIN_ATTEMPTS) || '0') + 1;
+          if (attempts >= 4) {
+            sessionStorage.setItem(KEY_ADMIN_PIN_LOCK, String(Date.now() + 60000));
+            sessionStorage.setItem(KEY_ADMIN_PIN_ATTEMPTS, '0');
+            showToast('Panel bloqueado 60s por intentos fallidos', 'error');
+          } else {
+            sessionStorage.setItem(KEY_ADMIN_PIN_ATTEMPTS, String(attempts));
+            showToast('PIN incorrecto (' + attempts + '/4)', 'error');
+          }
+        } catch (err) {
+          showToast('PIN incorrecto', 'error');
+        }
+      }
+    });
+  });
+
+  if (emailInput) {
+    form.appendChild(emailInput);
+  }
+  form.appendChild(input);
+  form.appendChild(submitBtn);
+  card.appendChild(title);
+  card.appendChild(desc);
+  card.appendChild(form);
+  gate.appendChild(card);
+  document.body.appendChild(gate);
+  input.focus();
+}
 
 function initAdmin() {
   applyBusinessTheme();
   renderBrandHeader();
   decorateAdminButtons();
   setupTabs();
+  setupAdminScanner();
+  setupAdminPromotions();
   setupDynamicQr();
   setupDeliveryDispatch(getBaseClientUrl);
   setupStampsRestore(getBaseClientUrl);
@@ -76,7 +240,11 @@ function renderBrandHeader() {
     img.src = config.logo.indexOf('http') === 0 ? config.logo : '../' + config.logo;
     img.alt = bizName;
     img.onerror = function () {
-      logoBadge.innerHTML = '<span class="admin-logo-fallback">' + initials + '</span>';
+      logoBadge.innerHTML = '';
+      logoBadge.appendChild(createElement('span', {
+        className: 'admin-logo-fallback',
+        textContent: initials
+      }));
     };
     logoBadge.appendChild(img);
   } else {
