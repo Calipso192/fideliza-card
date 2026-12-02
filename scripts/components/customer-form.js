@@ -12,7 +12,9 @@ import { createElement, showToast, triggerHaptic } from '../utils/dom.js';
 import { createStampThemeIcon } from '../utils/icons.js';
 import { attachGravityEgg } from '../utils/gravity-egg.js';
 import { getConfig } from '../services/storage-service.js';
-import { registerCustomerWithBackend } from '../services/supabase-client.js';
+import { getLegalConfig } from '../config.js';
+import { registerCustomerWithBackend, recoverCustomerByCode, isSupabaseConfigured } from '../services/supabase-client.js';
+import { openLegalModal } from './legal-modal.js';
 
 let activeGravityCleanup = null;
 
@@ -89,6 +91,8 @@ export function renderCustomerForm(container, onComplete) {
     birthField.input.value = formatBirthDateMask(birthField.input.value);
   });
 
+  const consentGroup = buildConsentCheckboxes();
+
   const submitBtn = createElement('button', {
     type: 'submit',
     className: 'btn-primary btn-form-pill',
@@ -98,11 +102,16 @@ export function renderCustomerForm(container, onComplete) {
   form.appendChild(nameField.group);
   form.appendChild(phoneField.group);
   form.appendChild(birthField.group);
+  form.appendChild(consentGroup);
   form.appendChild(submitBtn);
 
   formWrapper.appendChild(title);
   formWrapper.appendChild(subtitle);
   formWrapper.appendChild(form);
+
+  if (isSupabaseConfigured()) {
+    formWrapper.appendChild(buildRecoverySection(onComplete));
+  }
 
   container.appendChild(formWrapper);
 
@@ -198,6 +207,121 @@ function buildAnimatedField(opts) {
   group.appendChild(inputWrap);
 
   return { group: group, input: input };
+}
+
+function buildConsentCheckboxes() {
+  const wrap = createElement('div', { className: 'consent-group' });
+
+  const termsLabel = createElement('label', { className: 'consent-row' });
+  const termsInput = createElement('input', {
+    type: 'checkbox',
+    id: 'customer-terms-checkbox',
+    className: 'consent-checkbox'
+  });
+  const termsText = createElement('span', { className: 'consent-text' });
+  termsText.appendChild(document.createTextNode('Acepto la '));
+  termsText.appendChild(createElement('button', {
+    type: 'button',
+    className: 'consent-link-btn',
+    textContent: 'Politica de Privacidad',
+    onclick: function () {
+      openLegalModal('privacy');
+    }
+  }));
+  termsText.appendChild(document.createTextNode(' y los '));
+  termsText.appendChild(createElement('button', {
+    type: 'button',
+    className: 'consent-link-btn',
+    textContent: 'Terminos del programa',
+    onclick: function () {
+      openLegalModal('terms');
+    }
+  }));
+  termsText.appendChild(document.createTextNode(' de BLAP.'));
+  termsLabel.appendChild(termsInput);
+  termsLabel.appendChild(termsText);
+
+  const mktLabel = createElement('label', { className: 'consent-row' });
+  const mktInput = createElement('input', {
+    type: 'checkbox',
+    id: 'customer-marketing-checkbox',
+    className: 'consent-checkbox'
+  });
+  const mktText = createElement('span', {
+    className: 'consent-text',
+    textContent: 'Deseo recibir recordatorios de sellos, promociones y saludos de cumpleaños de BLAP (opcional).'
+  });
+  mktLabel.appendChild(mktInput);
+  mktLabel.appendChild(mktText);
+
+  wrap.appendChild(termsLabel);
+  wrap.appendChild(mktLabel);
+  return wrap;
+}
+
+function buildRecoverySection(onComplete) {
+  const wrap = createElement('div', { className: 'recover-card-wrap' });
+  const toggleBtn = createElement('button', {
+    type: 'button',
+    className: 'recover-toggle-btn',
+    textContent: '¿Ya tienes tarjeta? Recuperala con tu codigo'
+  });
+
+  const panel = createElement('div', {
+    id: 'recover-card-panel',
+    className: 'recover-card-panel hidden'
+  });
+  const codeInput = createElement('input', {
+    type: 'text',
+    id: 'recover-code-input',
+    className: 'field-input recover-code-input',
+    placeholder: 'Ej. FC-A1B2C3D4E5F6',
+    autocomplete: 'off'
+  });
+  const submitRecoverBtn = createElement('button', {
+    type: 'button',
+    className: 'btn-secondary recover-submit-btn',
+    textContent: 'Recuperar'
+  });
+
+  toggleBtn.addEventListener('click', function () {
+    const isHidden = panel.classList.contains('hidden');
+    if (isHidden) {
+      panel.classList.remove('hidden');
+      codeInput.focus();
+    } else {
+      panel.classList.add('hidden');
+    }
+  });
+
+  submitRecoverBtn.addEventListener('click', function () {
+    const code = codeInput.value.trim();
+    submitRecoverBtn.disabled = true;
+    submitRecoverBtn.textContent = '...';
+    recoverCustomerByCode(code)
+      .then(function () {
+        if (typeof activeGravityCleanup === 'function') {
+          activeGravityCleanup();
+          activeGravityCleanup = null;
+        }
+        showToast('¡Tarjeta recuperada con exito!', 'success');
+        triggerHaptic(50);
+        if (typeof onComplete === 'function') {
+          onComplete(hasIncomingStampAction());
+        }
+      })
+      .catch(function (err) {
+        showToast(err && err.message ? err.message : 'No se pudo recuperar la tarjeta', 'error');
+        submitRecoverBtn.disabled = false;
+        submitRecoverBtn.textContent = 'Recuperar';
+      });
+  });
+
+  panel.appendChild(codeInput);
+  panel.appendChild(submitRecoverBtn);
+  wrap.appendChild(toggleBtn);
+  wrap.appendChild(panel);
+  return wrap;
 }
 
 function triggerBuddyHop(buddy, wrap) {
@@ -307,10 +431,25 @@ function handleSubmit(formElement, onComplete) {
     return;
   }
 
+  const termsCheckbox = formElement.querySelector('#customer-terms-checkbox');
+  const marketingCheckbox = formElement.querySelector('#customer-marketing-checkbox');
+  if (!termsCheckbox || !termsCheckbox.checked) {
+    showToast('Debes aceptar la Politica de Privacidad y Terminos del programa', 'error');
+    if (termsCheckbox) {
+      termsCheckbox.focus();
+    }
+    return;
+  }
+
+  const legalCfg = getLegalConfig();
+
   registerCustomerWithBackend({
     name: nameVal,
     whatsapp: rawPhone,
-    birthdate: parsedBirth.isoValue
+    birthdate: parsedBirth.isoValue,
+    acceptedTerms: true,
+    termsVersion: legalCfg.termsVersion || '2026-12-01',
+    marketingOptIn: Boolean(marketingCheckbox && marketingCheckbox.checked)
   })
     .then(function (savedCustomer) {
       if (!savedCustomer) {

@@ -10,6 +10,7 @@
 import { createElement, triggerHaptic } from '../utils/dom.js';
 import { createStampThemeIcon, createSocialIcon, createUiIcon } from '../utils/icons.js';
 import { getConfig } from '../services/storage-service.js';
+import { isPwaAlreadyInstalled, triggerPwaInstall } from '../services/install-service.js';
 import { openRedeemModal } from './redeem-modal.js';
 import {
   openCustomerQrModal,
@@ -89,6 +90,8 @@ function applyBodyPresetClass(preset) {
 function buildHeroHeader(config, customer, currentCycle, onUpdate) {
   const header = createElement('header', { className: 'card-hero-header' });
 
+  const leftActions = createElement('div', { className: 'hero-left-actions' });
+
   const activePromos = getActivePromotions();
   const notifBtn = createElement('button', {
     type: 'button',
@@ -107,7 +110,24 @@ function buildHeroHeader(config, customer, currentCycle, onUpdate) {
     triggerHaptic(25);
     openPromotionsModal();
   });
-  header.appendChild(notifBtn);
+  leftActions.appendChild(notifBtn);
+
+  if (!isPwaAlreadyInstalled()) {
+    const installBtn = createElement('button', {
+      type: 'button',
+      className: 'btn-hero-install',
+      title: 'Instalar tarjeta como App',
+      'aria-label': 'Instalar tarjeta como App'
+    });
+    installBtn.appendChild(createDownloadArrowIcon());
+    installBtn.addEventListener('click', function () {
+      triggerHaptic(25);
+      triggerPwaInstall();
+    });
+    leftActions.appendChild(installBtn);
+  }
+
+  header.appendChild(leftActions);
 
   if (config.allowCustomerCardStyles) {
     const styleBtn = createElement('button', {
@@ -159,6 +179,29 @@ function buildHeroHeader(config, customer, currentCycle, onUpdate) {
   }));
 
   return header;
+}
+
+function createDownloadArrowIcon() {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('width', '15');
+  svg.setAttribute('height', '15');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2.4');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  const p1 = document.createElementNS(ns, 'path');
+  p1.setAttribute('d', 'M12 3v12');
+  const p2 = document.createElementNS(ns, 'path');
+  p2.setAttribute('d', 'M7 11l5 5 5-5');
+  const p3 = document.createElementNS(ns, 'path');
+  p3.setAttribute('d', 'M5 21h14');
+  svg.appendChild(p1);
+  svg.appendChild(p2);
+  svg.appendChild(p3);
+  return svg;
 }
 
 function buildStampsGrid(targetStamps, currentStamps, stampIcon) {

@@ -9,7 +9,8 @@
 import { qs, createElement, showToast, triggerHaptic } from '../utils/dom.js';
 import { renderQRCode } from '../utils/qr-generator.js';
 import { saveCardCustomization } from '../services/supabase-client.js';
-import { getCachedPromotions } from '../services/storage-service.js';
+import { getCachedPromotions, getCustomer } from '../services/storage-service.js';
+import { buildNotificationSettingsSection } from '../services/push-service.js';
 
 const CARD_PRESETS = [
   { id: 'classic', label: 'Clasico del Local', color: '#fffdf9' },
@@ -224,12 +225,17 @@ export function openPromotionsModal() {
   }));
 
   const body = createElement('div', { className: 'modal-body' });
+  const customer = getCustomer();
+  const notifSettings = buildNotificationSettingsSection(customer ? customer.cardCode : '');
+  if (notifSettings) {
+    body.appendChild(notifSettings);
+  }
   const active = getActivePromotions();
 
   if (active.length === 0) {
     body.appendChild(createElement('p', {
       className: 'customer-qr-hint',
-      textContent: 'No tienes ofertas vigentes en este momento. Activa las notificaciones para enterarte al instante.'
+      textContent: 'No tienes ofertas vigentes en este momento.'
     }));
   } else {
     const list = createElement('div', { className: 'promo-modal-list' });

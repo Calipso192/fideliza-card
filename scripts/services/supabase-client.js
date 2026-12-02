@@ -7,7 +7,7 @@
  * Reglas estrictas: Vanilla JS modular, cero barras verticales, maximo 300 lineas
  */
 
-import { getSupabaseConfig } from '../config.js';
+import { getSupabaseConfig, getLegalConfig } from '../config.js';
 import {
   getCustomer,
   saveCustomer,
@@ -203,11 +203,15 @@ export async function registerCustomerWithBackend(customerData) {
     return getCustomer();
   }
   const supaCfg = getSupabaseConfig();
+  const legalCfg = getLegalConfig();
   const payload = {
     p_local_slug: supaCfg.localSlug,
     p_name: customerData.name,
     p_phone: customerData.whatsapp || customerData.phone,
-    p_birthdate: customerData.birthdate || null
+    p_birthdate: customerData.birthdate || null,
+    p_accepted_terms: Boolean(customerData.acceptedTerms),
+    p_terms_version: customerData.termsVersion || legalCfg.termsVersion || '2026-12-01',
+    p_marketing_opt_in: Boolean(customerData.marketingOptIn)
   };
   const remote = await callRpc('rpc_register_or_fetch_customer', payload, false);
   if (remote && remote.card_code) {
@@ -220,7 +224,10 @@ export async function registerCustomerWithBackend(customerData) {
       stamps: Number(remote.stamps || 0),
       cycle: Number(remote.cycle || 1),
       justRedeemed: Boolean(remote.just_redeemed),
-      cardCustomization: remote.card_customization || { stylePreset: 'classic', accentHex: '' }
+      cardCustomization: remote.card_customization || { stylePreset: 'classic', accentHex: '' },
+      acceptedTermsAt: remote.accepted_terms_at || new Date().toISOString(),
+      acceptedTermsVersion: remote.accepted_terms_version || payload.p_terms_version,
+      marketingOptIn: Boolean(remote.marketing_opt_in)
     });
     saveCustomer(merged);
     return getCustomer();
@@ -251,6 +258,37 @@ export async function syncCustomerFromBackend() {
     cardCustomization: remote.card_customization || local.cardCustomization
   });
   saveCustomer(updated);
+  if (Array.isArray(remote.promotions)) {
+    setCachedPromotions(remote.promotions);
+  }
+  return getCustomer();
+}
+
+export async function recoverCustomerByCode(cardCode) {
+  const cleanCode = String(cardCode || '').trim().toUpperCase();
+  if (!cleanCode || cleanCode.indexOf('FC-') !== 0 || cleanCode.length < 6) {
+    throw new Error('Ingresa un codigo valido (ej. FC-A1B2C3...)');
+  }
+  if (!isSupabaseConfigured() || isDemoMode()) {
+    throw new Error('Recuperacion remota disponible solo en modo conectado');
+  }
+  const remote = await callRpc('rpc_get_card_by_code', { p_card_code: cleanCode }, false);
+  if (!remote || !remote.card_code) {
+    throw new Error('No encontramos ninguna tarjeta con ese codigo');
+  }
+  const recovered = {
+    cardCode: remote.card_code,
+    name: remote.name || 'Cliente BLAP',
+    whatsapp: remote.phone_masked || '',
+    phone: remote.phone_masked || '',
+    birthdate: '',
+    isBirthdayToday: Boolean(remote.is_birthday_today),
+    stamps: Number(remote.stamps || 0),
+    cycle: Number(remote.cycle || 1),
+    justRedeemed: Boolean(remote.just_redeemed),
+    cardCustomization: remote.card_customization || { stylePreset: 'classic', accentHex: '' }
+  };
+  saveCustomer(recovered);
   if (Array.isArray(remote.promotions)) {
     setCachedPromotions(remote.promotions);
   }

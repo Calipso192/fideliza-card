@@ -42,6 +42,15 @@ export const CONFIG = {
       facebookUrl: ''
     }
   },
+  legal: {
+    businessLegalName: 'BLAP · STREET FOOD',
+    ruc: 'En tramite / por configurar',
+    address: 'Lima, Peru',
+    arcoEmail: 'privacidad@blap.pe',
+    arcoWhatsapp: '51918760291',
+    termsVersion: '2026-12-01',
+    programValidityText: 'Programa de fidelizacion vigente para pedidos presenciales y delivery directo de BLAP. BLAP podra actualizar las condiciones con aviso previo en esta tarjeta digital.'
+  },
   notifications: {
     day5Reminder: '¿Con antojo hoy? Tienes {stamps} sellos esperandote en {business}. ¡Vuelve por tu favorito!',
     day10Reminder: '¡Te extrañamos en {business}! Solo te faltan {remaining} sellos para reclamar tu {reward}.',
@@ -55,6 +64,10 @@ export function getBusinessConfig() {
 
 export function getSupabaseConfig() {
   return CONFIG.supabase ? CONFIG.supabase : { url: '', anonKey: '', localSlug: '' };
+}
+
+export function getLegalConfig() {
+  return CONFIG.legal ? CONFIG.legal : {};
 }
 
 export function getBusinessTheme() {

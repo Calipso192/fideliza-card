@@ -2,13 +2,14 @@
  * Servicio de Instalacion PWA Controlada - FidelizaCard
  * Responsabilidades:
  * - Capturar beforeinstallprompt y appinstalled evitando instalaciones duplicadas
- * - Bloquear el boton tras el primer toque e informar al usuario mientras Android empaqueta la PWA
- * Reglas estrictas: Vanilla JS modular, cero dialogos nativos, maximo 300 lineas
+ * - Mostrar aviso flotante con boton X dentro de la app (sin empujar el footer)
+ * - Proveer triggerPwaInstall() para el boton permanente de descarga (flechita abajo)
  */
 
 import { createElement, showToast, triggerHaptic } from '../utils/dom.js';
 
 const KEY_PWA_INSTALLED = 'fideliza_pwa_installed';
+const KEY_PWA_BANNER_DISMISSED = 'fideliza_pwa_banner_dismissed';
 
 let deferredInstallPrompt = null;
 let installInProgress = false;
@@ -32,12 +33,24 @@ export function isPwaAlreadyInstalled() {
   }
 }
 
-function removeExistingBanner(container) {
-  const target = container || activeContainer;
-  if (!target) {
-    return;
+function isBannerDismissed() {
+  try {
+    return localStorage.getItem(KEY_PWA_BANNER_DISMISSED) === '1';
+  } catch (e) {
+    return false;
   }
-  const existing = target.querySelector('.pwa-install-card');
+}
+
+function markBannerDismissed() {
+  try {
+    localStorage.setItem(KEY_PWA_BANNER_DISMISSED, '1');
+  } catch (e) {
+    // Ignorar error de almacenamiento
+  }
+}
+
+function removeExistingBanner() {
+  const existing = document.querySelector('.pwa-install-floating');
   if (existing) {
     existing.remove();
   }
@@ -68,9 +81,48 @@ export function initPwaInstallListener() {
     } catch (e) {
       // Ignorar error de almacenamiento
     }
-    removeExistingBanner(activeContainer);
-    showToast('FidelizaCard instalada en tu dispositivo', 'success');
+    removeExistingBanner();
+    const headerBtn = document.querySelector('.btn-hero-install');
+    if (headerBtn) {
+      headerBtn.remove();
+    }
+    showToast('App instalada en tu dispositivo', 'success');
   });
+}
+
+export function triggerPwaInstall() {
+  if (isPwaAlreadyInstalled()) {
+    showToast('La app ya esta instalada en tu dispositivo', 'info');
+    return;
+  }
+  if (installInProgress) {
+    showToast('Instalacion en curso, espera unos segundos...', 'info');
+    return;
+  }
+  if (!deferredInstallPrompt) {
+    showToast('Abre el menu de tu navegador y elige "Instalar app" o "Agregar a pantalla"', 'info');
+    return;
+  }
+
+  triggerHaptic(30);
+  installInProgress = true;
+  const promptEvent = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+
+  promptEvent.prompt();
+  promptEvent.userChoice
+    .then(function (choiceResult) {
+      if (choiceResult && choiceResult.outcome === 'accepted') {
+        removeExistingBanner();
+        showToast('Instalando aplicacion en segundo plano...', 'info');
+      } else {
+        installInProgress = false;
+        showToast('Puedes instalarla cuando quieras desde la flechita arriba', 'info');
+      }
+    })
+    .catch(function () {
+      installInProgress = false;
+    });
 }
 
 export function renderInstallBanner(container) {
@@ -79,76 +131,54 @@ export function renderInstallBanner(container) {
   }
   activeContainer = container;
 
-  if (isPwaAlreadyInstalled() || !deferredInstallPrompt || installInProgress) {
+  if (isPwaAlreadyInstalled() || !deferredInstallPrompt || installInProgress || isBannerDismissed()) {
     return;
   }
 
-  removeExistingBanner(container);
+  removeExistingBanner();
 
-  const card = createElement('div', { className: 'pwa-install-card' });
-  card.style.marginTop = '12px';
-  card.style.padding = '12px 14px';
-  card.style.borderRadius = '14px';
-  card.style.background = 'var(--bg-surface, #efe8db)';
-  card.style.display = 'flex';
-  card.style.alignItems = 'center';
-  card.style.justifyContent = 'space-between';
-  card.style.gap = '10px';
-
-  const textWrap = createElement('div');
-  const title = createElement('strong', {
-    textContent: 'Instala tu tarjeta como App'
+  const card = createElement('div', {
+    className: 'floating-inapp-notice pwa-install-floating',
+    role: 'status'
   });
-  title.style.display = 'block';
-  title.style.fontSize = '0.88rem';
-  const desc = createElement('span', {
+
+  const textWrap = createElement('div', { className: 'floating-notice-text' });
+  textWrap.appendChild(createElement('strong', {
+    className: 'floating-notice-title',
+    textContent: 'Instala tu tarjeta BLAP como App'
+  }));
+  textWrap.appendChild(createElement('span', {
+    className: 'floating-notice-desc',
     textContent: 'Acceso directo desde tu pantalla sin abrir el navegador.'
-  });
-  desc.style.fontSize = '0.78rem';
-  desc.style.opacity = '0.85';
-  textWrap.appendChild(title);
-  textWrap.appendChild(desc);
+  }));
 
-  const btn = createElement('button', {
+  const actionsWrap = createElement('div', { className: 'floating-notice-actions' });
+  const installBtn = createElement('button', {
     type: 'button',
-    className: 'btn-primary',
-    textContent: 'Instalar App'
+    className: 'btn-primary floating-notice-cta',
+    textContent: 'Instalar'
   });
-  btn.style.padding = '8px 14px';
-  btn.style.fontSize = '0.82rem';
-  btn.style.whiteSpace = 'nowrap';
-
-  btn.addEventListener('click', function () {
-    if (installInProgress || !deferredInstallPrompt) {
-      return;
-    }
-    triggerHaptic(30);
-    installInProgress = true;
-    btn.disabled = true;
-    btn.textContent = 'Instalando...';
-    desc.textContent = 'Android esta preparando la app (15-30s). No cierres ni vuelvas a pulsar.';
-
-    const promptEvent = deferredInstallPrompt;
-    deferredInstallPrompt = null;
-
-    promptEvent.prompt();
-    promptEvent.userChoice
-      .then(function (choiceResult) {
-        if (choiceResult && choiceResult.outcome === 'accepted') {
-          showToast('Instalando aplicacion en segundo plano...', 'info');
-        } else {
-          installInProgress = false;
-          card.remove();
-          showToast('Instalacion cancelada', 'warning');
-        }
-      })
-      .catch(function () {
-        installInProgress = false;
-        card.remove();
-      });
+  installBtn.addEventListener('click', function () {
+    installBtn.disabled = true;
+    installBtn.textContent = '...';
+    triggerPwaInstall();
   });
 
+  const closeBtn = createElement('button', {
+    type: 'button',
+    className: 'floating-notice-close',
+    textContent: '✕',
+    'aria-label': 'Cerrar aviso de instalacion'
+  });
+  closeBtn.addEventListener('click', function () {
+    triggerHaptic(15);
+    markBannerDismissed();
+    card.remove();
+  });
+
+  actionsWrap.appendChild(installBtn);
+  actionsWrap.appendChild(closeBtn);
   card.appendChild(textWrap);
-  card.appendChild(btn);
-  container.appendChild(card);
+  card.appendChild(actionsWrap);
+  document.body.appendChild(card);
 }

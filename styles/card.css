@@ -55,12 +55,20 @@
   border-color: var(--color-gold);
 }
 
-.btn-hero-notif {
+.hero-left-actions {
   position: absolute;
   top: 0;
   left: 0;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+}
+
+.btn-hero-notif,
+.btn-hero-install {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 4px;
   background: var(--bg-card);
   border: 1px solid var(--border-card);
@@ -74,7 +82,12 @@
   transition: transform var(--transition-fast), border-color var(--transition-fast);
 }
 
-.btn-hero-notif:active {
+.btn-hero-install {
+  padding: 5px 8px;
+}
+
+.btn-hero-notif:active,
+.btn-hero-install:active {
   transform: scale(0.95);
   border-color: var(--color-gold);
 }

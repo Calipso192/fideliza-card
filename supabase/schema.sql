@@ -44,6 +44,9 @@ CREATE TABLE IF NOT EXISTS customers (
   cycle int NOT NULL DEFAULT 1 CHECK (cycle >= 1),
   just_redeemed boolean NOT NULL DEFAULT false,
   card_customization jsonb NOT NULL DEFAULT '{}'::jsonb,
+  accepted_terms_at timestamptz,
+  accepted_terms_version text,
+  marketing_opt_in boolean NOT NULL DEFAULT false,
   last_stamp_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (local_id, phone)
@@ -183,7 +186,10 @@ CREATE OR REPLACE FUNCTION rpc_register_or_fetch_customer(
   p_local_slug text,
   p_name text,
   p_phone text,
-  p_birthdate date DEFAULT NULL
+  p_birthdate date DEFAULT NULL,
+  p_accepted_terms boolean DEFAULT false,
+  p_terms_version text DEFAULT '2026-12-01',
+  p_marketing_opt_in boolean DEFAULT false
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -195,8 +201,13 @@ DECLARE
   v_cust customers;
   v_clean_phone text;
   v_clean_name text;
+  v_terms_version text;
   v_code text;
 BEGIN
+  IF NOT COALESCE(p_accepted_terms, false) THEN
+    RAISE EXCEPTION 'Debes aceptar la Politica de Privacidad y Terminos del programa.';
+  END IF;
+
   SELECT * INTO v_local FROM locales WHERE slug = p_local_slug LIMIT 1;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Local no encontrado';
@@ -220,9 +231,28 @@ BEGIN
     RAISE EXCEPTION 'Ya existe una tarjeta con este numero. Pide tu codigo en caja o abre tu tarjeta guardada.';
   END IF;
 
+  v_terms_version := left(trim(coalesce(p_terms_version, '2026-12-01')), 32);
   v_code := 'FC-' || upper(encode(gen_random_bytes(6), 'hex'));
-  INSERT INTO customers (local_id, card_code, name, phone, birthdate)
-  VALUES (v_local.id, v_code, v_clean_name, v_clean_phone, p_birthdate)
+  INSERT INTO customers (
+    local_id,
+    card_code,
+    name,
+    phone,
+    birthdate,
+    accepted_terms_at,
+    accepted_terms_version,
+    marketing_opt_in
+  )
+  VALUES (
+    v_local.id,
+    v_code,
+    v_clean_name,
+    v_clean_phone,
+    p_birthdate,
+    now(),
+    v_terms_version,
+    COALESCE(p_marketing_opt_in, false)
+  )
   RETURNING * INTO v_cust;
 
   RETURN jsonb_build_object(
@@ -233,6 +263,9 @@ BEGIN
     'cycle', v_cust.cycle,
     'just_redeemed', v_cust.just_redeemed,
     'card_customization', v_cust.card_customization,
+    'accepted_terms_at', v_cust.accepted_terms_at,
+    'accepted_terms_version', v_cust.accepted_terms_version,
+    'marketing_opt_in', v_cust.marketing_opt_in,
     'target_stamps', v_local.target_stamps,
     'reward_description', v_local.reward_description
   );

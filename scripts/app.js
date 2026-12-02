@@ -39,6 +39,7 @@ import {
 import { renderCustomerForm } from './components/customer-form.js';
 import { renderLoyaltyCard } from './components/loyalty-card.js';
 import { renderDemoFloatingBar } from './components/demo-bar.js';
+import { openLegalModal } from './components/legal-modal.js';
 
 const KEY_LAST_BDAY_TOAST = 'fideliza_last_bday_toast';
 const KEY_LAST_IDLE_TOAST = 'fideliza_last_idle_toast';
@@ -46,8 +47,24 @@ const KEY_LAST_IDLE_TOAST = 'fideliza_last_idle_toast';
 document.addEventListener('DOMContentLoaded', function () {
   registerClientServiceWorker();
   initPwaInstallListener();
+  bindFooterLegalLinks();
   initApp();
 });
+
+function bindFooterLegalLinks() {
+  const privacyBtn = qs('#footer-privacy-btn');
+  const termsBtn = qs('#footer-terms-btn');
+  if (privacyBtn) {
+    privacyBtn.addEventListener('click', function () {
+      openLegalModal('privacy');
+    });
+  }
+  if (termsBtn) {
+    termsBtn.addEventListener('click', function () {
+      openLegalModal('terms');
+    });
+  }
+}
 
 function registerClientServiceWorker() {
   if ('serviceWorker' in navigator) {
