@@ -7,7 +7,7 @@
  * Reglas estrictas: Vanilla JS puro, cero barras verticales, maximo 300 lineas
  */
 
-const ADMIN_CACHE_NAME = 'fideliza-admin-v8';
+const ADMIN_CACHE_NAME = 'fideliza-admin-v9';
 
 const ADMIN_ASSETS = [
   './',

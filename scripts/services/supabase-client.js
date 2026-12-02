@@ -165,6 +165,38 @@ export async function fetchStaffPromotions() {
   return await res.json();
 }
 
+export async function deleteStaffPromotion(promoId) {
+  const cfg = getSupabaseConfig();
+  const sess = getStaffSession();
+  if (!cfg.url || !cfg.anonKey || !sess || !sess.access_token) {
+    throw new Error('Inicia sesion de staff para eliminar ofertas');
+  }
+  if (!promoId) {
+    throw new Error('ID de oferta invalido');
+  }
+  const url =
+    cfg.url.replace(/\/$/, '') +
+    '/rest/v1/promotions?id=eq.' +
+    encodeURIComponent(String(promoId));
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: getBaseHeaders(sess.access_token)
+  });
+  if (!res.ok) {
+    let msg = 'No se pudo eliminar la oferta';
+    try {
+      const errData = await res.json();
+      if (errData && errData.message) {
+        msg = errData.message;
+      }
+    } catch (e) {
+      // Ignorar error de parseo
+    }
+    throw new Error(msg);
+  }
+  return true;
+}
+
 export async function registerCustomerWithBackend(customerData) {
   if (!isSupabaseConfigured() || isDemoMode()) {
     saveCustomer(customerData);
