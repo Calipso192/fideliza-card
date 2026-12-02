@@ -9,10 +9,12 @@
 
 import { qs, createElement, showToast, triggerHaptic } from '../utils/dom.js';
 import { playRewardFanfare } from '../utils/sound-fx.js';
-import { getConfig, claimRewardAndNewCycle } from '../services/storage-service.js';
+import { getConfig, claimRewardAndNewCycle, isDemoMode } from '../services/storage-service.js';
+import { isSupabaseConfigured, syncCustomerFromBackend } from '../services/supabase-client.js';
 import {
   buildDialogHeader,
   renderPinPadView,
+  renderServerSalonRedeemView,
   renderDeliveryVoucherView
 } from './redeem-views.js';
 
@@ -50,6 +52,9 @@ function renderModeSelector(modalContainer, customer, onRedeemed) {
     },
     onComplete: function (successMsg) {
       completeRedemption(onRedeemed, successMsg);
+    },
+    onVerifyRemote: function (btnEl) {
+      verifyRemoteRedemption(btnEl, onRedeemed);
     }
   };
 
@@ -76,13 +81,18 @@ function renderModeSelector(modalContainer, customer, onRedeemed) {
   optionsCol.style.flexDirection = 'column';
   optionsCol.style.gap = '10px';
 
+  const isRemoteMode = isSupabaseConfigured() && !isDemoMode();
   const salonBtn = createElement('button', {
     type: 'button',
     className: 'btn-primary',
-    textContent: 'Validar en Caja (PIN Cajero)',
+    textContent: isRemoteMode ? 'Canjear en Caja (Mostrar QR)' : 'Validar en Caja (PIN Cajero)',
     onclick: function () {
       triggerHaptic(30);
-      renderPinPadView(modalContainer, callbacks);
+      if (isRemoteMode) {
+        renderServerSalonRedeemView(modalContainer, customer, callbacks);
+      } else {
+        renderPinPadView(modalContainer, callbacks);
+      }
     }
   });
   optionsCol.appendChild(salonBtn);
@@ -110,6 +120,9 @@ function renderModeSelector(modalContainer, customer, onRedeemed) {
 }
 
 function completeRedemption(onRedeemed, successMsg) {
+  if (isSupabaseConfigured() && !isDemoMode()) {
+    return;
+  }
   claimRewardAndNewCycle();
   closeRedeemModal();
   playRewardFanfare();
@@ -118,5 +131,32 @@ function completeRedemption(onRedeemed, successMsg) {
 
   if (typeof onRedeemed === 'function') {
     onRedeemed();
+  }
+}
+
+async function verifyRemoteRedemption(btnEl, onRedeemed) {
+  const cfg = getConfig();
+  if (btnEl) {
+    btnEl.disabled = true;
+  }
+  try {
+    const updated = await syncCustomerFromBackend();
+    if (updated && (updated.justRedeemed || Number(updated.stamps || 0) < Number(cfg.targetStamps || 8))) {
+      closeRedeemModal();
+      playRewardFanfare();
+      triggerHaptic(70);
+      showToast('¡Premio canjeado! Nuevo ciclo iniciado', 'success');
+      if (typeof onRedeemed === 'function') {
+        onRedeemed();
+      }
+      return;
+    }
+    showToast('Aun figura pendiente de canje en caja.', 'warning');
+  } catch (e) {
+    showToast('No se pudo verificar con el servidor. Intenta de nuevo.', 'error');
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+    }
   }
 }

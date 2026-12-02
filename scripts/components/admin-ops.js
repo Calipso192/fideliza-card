@@ -13,6 +13,7 @@ import { createUiIcon } from '../utils/icons.js';
 import { getBusinessConfig } from '../config.js';
 import { renderQRCode, downloadQRCode } from '../utils/qr-generator.js';
 import { generateAndDownloadPoster } from '../utils/poster-generator.js';
+import { isSupabaseConfigured, createStaffTokenRemote } from '../services/supabase-client.js';
 
 function decorateSecondaryButton(btn, iconName, labelText) {
   if (!btn) {
@@ -45,22 +46,38 @@ export function setupDeliveryDispatch(getBaseClientUrl) {
 
   decorateSecondaryButton(copyBtn, 'copy', 'Copiar Enlace Manual');
 
+  async function buildDeliveryClaimUrl() {
+    if (isSupabaseConfigured()) {
+      const res = await createStaffTokenRemote('delivery', 1, 1440);
+      if (!res || !res.token) {
+        throw new Error('No se pudo emitir token delivery');
+      }
+      return getBaseClientUrl() + '?claim=' + encodeURIComponent(res.token);
+    }
+    const orderInput = qs('#delivery-order-id');
+    let orderCode = orderInput ? orderInput.value.trim() : '';
+    if (!orderCode) {
+      orderCode = 'PED-' + Math.floor(1000 + Math.random() * 9000);
+    }
+    return getBaseClientUrl() + '?claim=' + encodeURIComponent(orderCode);
+  }
+
   if (form) {
-    form.addEventListener('submit', function (e) {
+    form.addEventListener('submit', async function (e) {
       e.preventDefault();
       const phoneInput = qs('#delivery-phone');
-      const orderInput = qs('#delivery-order-id');
       const rawPhone = phoneInput ? phoneInput.value.replace(/\D/g, '') : '';
       if (rawPhone.length < 9) {
         showToast('Ingresa un numero de WhatsApp valido', 'error');
         return;
       }
-      let orderCode = orderInput ? orderInput.value.trim() : '';
-      if (!orderCode) {
-        orderCode = 'PED-' + Math.floor(1000 + Math.random() * 9000);
+      let clientUrl = '';
+      try {
+        clientUrl = await buildDeliveryClaimUrl();
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Error generando enlace delivery', 'error');
+        return;
       }
-      const clientUrl =
-        getBaseClientUrl() + '?claim=' + encodeURIComponent(orderCode) + '&tel=' + rawPhone;
       displayLinkPreview(clientUrl);
 
       const config = getBusinessConfig();
@@ -74,17 +91,13 @@ export function setupDeliveryDispatch(getBaseClientUrl) {
   }
 
   if (copyBtn) {
-    copyBtn.addEventListener('click', function () {
-      const phoneInput = qs('#delivery-phone');
-      const orderInput = qs('#delivery-order-id');
-      const rawPhone = phoneInput ? phoneInput.value.replace(/\D/g, '') : '';
-      let orderCode = orderInput ? orderInput.value.trim() : '';
-      if (!orderCode) {
-        orderCode = 'PED-' + Math.floor(1000 + Math.random() * 9000);
-      }
-      let clientUrl = getBaseClientUrl() + '?claim=' + encodeURIComponent(orderCode);
-      if (rawPhone.length >= 9) {
-        clientUrl = clientUrl + '&tel=' + rawPhone;
+    copyBtn.addEventListener('click', async function () {
+      let clientUrl = '';
+      try {
+        clientUrl = await buildDeliveryClaimUrl();
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Error generando enlace delivery', 'error');
+        return;
       }
       displayLinkPreview(clientUrl);
       copyText(clientUrl, 'Enlace manual copiado al portapapeles');
@@ -159,14 +172,25 @@ export function setupStampsRestore(getBaseClientUrl) {
     }
   }
 
-  function buildSignedRestoreData(includePhoneInUrl) {
+  async function buildSignedRestoreData() {
     const stamps = String(selectedRestoreCount);
+    const rawPhone = phoneInput ? phoneInput.value.replace(/\D/g, '') : '';
+
+    if (isSupabaseConfigured()) {
+      const res = await createStaffTokenRemote('restore', selectedRestoreCount, 10);
+      if (!res || !res.token) {
+        throw new Error('No se pudo emitir token de reposicion');
+      }
+      const url = getBaseClientUrl() + '?claim=' + encodeURIComponent(res.token);
+      return { url: url, stamps: stamps, phone: rawPhone };
+    }
+
     const now = Date.now();
     const expiresAt = now + 10 * 60 * 1000;
     const rand = Math.floor(1000 + Math.random() * 9000);
     const token = 'RST-' + now + '-' + rand;
 
-    let url =
+    const url =
       getBaseClientUrl() +
       '?rst=' +
       encodeURIComponent(token) +
@@ -175,15 +199,17 @@ export function setupStampsRestore(getBaseClientUrl) {
       '&exp=' +
       expiresAt;
 
-    const rawPhone = phoneInput ? phoneInput.value.replace(/\D/g, '') : '';
-    if (includePhoneInUrl && rawPhone.length >= 9) {
-      url = url + '&tel=' + rawPhone;
-    }
     return { url: url, stamps: stamps, phone: rawPhone };
   }
 
-  function paintRestoreQr() {
-    const data = buildSignedRestoreData(false);
+  async function paintRestoreQr() {
+    let data = null;
+    try {
+      data = await buildSignedRestoreData();
+    } catch (err) {
+      showToast(err && err.message ? err.message : 'Error generando QR de reposicion', 'error');
+      return;
+    }
     renderQRCode(canvas, data.url);
     if (caption) {
       const unitLabel = Number(data.stamps) === 1 ? ' sello ' : ' sellos ';
@@ -198,10 +224,10 @@ export function setupStampsRestore(getBaseClientUrl) {
   renderRestoreGrid();
 
   if (btnShowQr) {
-    btnShowQr.addEventListener('click', function () {
-      paintRestoreQr();
+    btnShowQr.addEventListener('click', async function () {
+      await paintRestoreQr();
       triggerHaptic(40);
-      showToast('QR de reposicion firmado generado', 'info');
+      showToast('QR de reposicion generado', 'info');
     });
   }
 
@@ -214,8 +240,14 @@ export function setupStampsRestore(getBaseClientUrl) {
   }
 
   if (btnSendWa) {
-    btnSendWa.addEventListener('click', function () {
-      const data = buildSignedRestoreData(true);
+    btnSendWa.addEventListener('click', async function () {
+      let data = null;
+      try {
+        data = await buildSignedRestoreData();
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Error generando enlace de reposicion', 'error');
+        return;
+      }
       if (data.phone.length < 9) {
         showToast('Ingresa el WhatsApp del cliente para envio remoto', 'error');
         return;
@@ -228,14 +260,19 @@ export function setupStampsRestore(getBaseClientUrl) {
         data.url;
       window.open('https://wa.me/51' + data.phone + '?text=' + encodeURIComponent(msg), '_blank', 'noopener,noreferrer');
       triggerHaptic(50);
-      showToast('Enlace firmado enviado por WhatsApp', 'success');
+      showToast('Enlace enviado por WhatsApp', 'success');
     });
   }
 
   if (btnCopyLink) {
-    btnCopyLink.addEventListener('click', function () {
-      copyText(buildSignedRestoreData(true).url, 'Enlace firmado de reposicion copiado');
-      flashButtonCopied(btnCopyLink, 'copy', 'Copiar Enlace');
+    btnCopyLink.addEventListener('click', async function () {
+      try {
+        const data = await buildSignedRestoreData();
+        copyText(data.url, 'Enlace de reposicion copiado');
+        flashButtonCopied(btnCopyLink, 'copy', 'Copiar Enlace');
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Error generando enlace de reposicion', 'error');
+      }
     });
   }
 }

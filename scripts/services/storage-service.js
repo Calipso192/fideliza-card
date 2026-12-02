@@ -403,9 +403,10 @@ export async function verifyCashierPin(inputPin) {
   if (config.cashierPin) {
     return candidate === config.cashierPin;
   }
-  const expectedHash = config.cashierPinHash
-    ? config.cashierPinHash.toLowerCase()
-    : '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4';
+  const expectedHash = config.cashierPinHash ? config.cashierPinHash.toLowerCase() : '';
+  if (!expectedHash) {
+    return false;
+  }
 
   if (typeof crypto !== 'undefined') {
     if (crypto.subtle && typeof TextEncoder !== 'undefined') {

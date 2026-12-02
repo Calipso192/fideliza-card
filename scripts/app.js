@@ -206,12 +206,19 @@ function processUrlParameters(rawInput, isFromBrowserUrl, isFreshSignup) {
     return;
   }
 
+  const isRemoteMode = isSupabaseConfigured() && !isDemoMode();
   let stateUpdated = false;
   let recognizedParam = false;
 
   if (isWelcomeQr) {
     recognizedParam = true;
-    if (isFreshSignup) {
+    if (isRemoteMode) {
+      if (isFreshSignup) {
+        showToast('¡Bienvenido! Muestra tu tarjeta en caja para recibir tu 1er sello.', 'info');
+      } else {
+        showToast('Ya tienes tu tarjeta activa. Muestra tu QR en caja para sumar sellos.', 'info');
+      }
+    } else if (isFreshSignup) {
       const res = addStamp(true);
       if (res.success) {
         notifyStampSuccess(res, '¡Bienvenido! Recibiste tu 1er sello de regalo');
@@ -222,48 +229,56 @@ function processUrlParameters(rawInput, isFromBrowserUrl, isFreshSignup) {
     }
   } else if (dynToken) {
     recognizedParam = true;
-    const count = stampsParam ? parseInt(stampsParam, 10) : 1;
-    const res = claimDynamicQr(dynToken, count, expParam);
-    if (res.success) {
-      notifyStampSuccess(res, res.message);
-      stateUpdated = true;
-    } else if (isFreshSignup) {
-      addStamp(true);
-      playStampSound();
-      showToast('El QR caduco, pero recibiste tu 1er sello de bienvenida', 'info');
-      stateUpdated = true;
+    if (isRemoteMode) {
+      showToast('Este enlace QR ya no es valido. Pide un QR o enlace actualizado en caja.', 'warning');
     } else {
-      showToast(res.message, 'warning');
+      const count = stampsParam ? parseInt(stampsParam, 10) : 1;
+      const res = claimDynamicQr(dynToken, count, expParam);
+      if (res.success) {
+        notifyStampSuccess(res, res.message);
+        stateUpdated = true;
+      } else if (isFreshSignup) {
+        addStamp(true);
+        playStampSound();
+        showToast('El QR caduco, pero recibiste tu 1er sello de bienvenida', 'info');
+        stateUpdated = true;
+      } else {
+        showToast(res.message, 'warning');
+      }
     }
   } else if (rstToken) {
     recognizedParam = true;
-    const count = stampsParam ? parseInt(stampsParam, 10) : 1;
-    const res = claimSignedRestore(rstToken, count, expParam);
-    if (res.success) {
-      triggerHaptic(50);
-      if (res.rewardUnlocked) {
-        playRewardFanfare();
-      } else {
-        playStampSound();
-      }
-      showToast('Sellos restituidos a ' + res.stamps, 'success');
-      stateUpdated = true;
-    } else if (isFreshSignup) {
-      addStamp(true);
-      playStampSound();
-      showToast('Enlace caducado. Recibiste tu 1er sello de bienvenida', 'info');
-      stateUpdated = true;
+    if (isRemoteMode) {
+      showToast('Este enlace de reposicion ya no es valido. Solicita uno nuevo en caja.', 'warning');
     } else {
-      showToast(res.message, 'warning');
+      const count = stampsParam ? parseInt(stampsParam, 10) : 1;
+      const res = claimSignedRestore(rstToken, count, expParam);
+      if (res.success) {
+        triggerHaptic(50);
+        if (res.rewardUnlocked) {
+          playRewardFanfare();
+        } else {
+          playStampSound();
+        }
+        showToast('Sellos restituidos a ' + res.stamps, 'success');
+        stateUpdated = true;
+      } else if (isFreshSignup) {
+        addStamp(true);
+        playStampSound();
+        showToast('Enlace caducado. Recibiste tu 1er sello de bienvenida', 'info');
+        stateUpdated = true;
+      } else {
+        showToast(res.message, 'warning');
+      }
     }
   } else if (claim) {
     recognizedParam = true;
-    if (isSupabaseConfigured() && !isDemoMode()) {
+    if (isRemoteMode) {
       claimDeliveryTokenRemote(claim)
         .then(function (res) {
           if (res && res.success) {
             syncCustomerFromBackend().then(function () {
-              notifyStampSuccess(res, '¡Sello de pedido sumado con exito!');
+              notifyStampSuccess(res, '¡Sellos acreditados con exito!');
               routeView();
             });
           }
@@ -283,12 +298,16 @@ function processUrlParameters(rawInput, isFromBrowserUrl, isFreshSignup) {
     }
   } else if (hasScan) {
     recognizedParam = true;
-    const res = addStamp(false);
-    if (res.success) {
-      notifyStampSuccess(res, '¡Sello de visita sumado con exito!');
-      stateUpdated = true;
-    } else if (res.reason === 'COOLDOWN') {
-      showToast('Sello registrado hoy. Espera ' + res.remainingMinutes + ' min para el siguiente.', 'warning');
+    if (isRemoteMode) {
+      showToast('Escanea tu tarjeta en caja para sumar sellos.', 'info');
+    } else {
+      const res = addStamp(false);
+      if (res.success) {
+        notifyStampSuccess(res, '¡Sello de visita sumado con exito!');
+        stateUpdated = true;
+      } else if (res.reason === 'COOLDOWN') {
+        showToast('Sello registrado hoy. Espera ' + res.remainingMinutes + ' min para el siguiente.', 'warning');
+      }
     }
   } else if (!isFromBrowserUrl) {
     showToast('El codigo escaneado no pertenece a esta tarjeta', 'error');
@@ -313,7 +332,8 @@ function getTodayIsoString() {
 
 function checkBirthdayNotification(customer) {
   const birth = customer.birthdate ? customer.birthdate : customer.birthday;
-  if (!birth) {
+  const isTodayFromServer = Boolean(customer.isBirthdayToday);
+  if (!birth && !isTodayFromServer) {
     return;
   }
   const todayStr = getTodayIsoString();
@@ -321,17 +341,21 @@ function checkBirthdayNotification(customer) {
     return;
   }
 
-  const today = new Date();
-  const todayMmDd = String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
-  const parts = birth.split('-');
-  let birthMmDd = '';
-  if (parts.length === 3) {
-    birthMmDd = parts[1] + '-' + parts[2];
-  } else if (parts.length === 2) {
-    birthMmDd = parts[0] + '-' + parts[1];
+  let isBirthday = isTodayFromServer;
+  if (!isBirthday && birth) {
+    const today = new Date();
+    const todayMmDd = String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+    const parts = birth.split('-');
+    let birthMmDd = '';
+    if (parts.length === 3) {
+      birthMmDd = parts[1] + '-' + parts[2];
+    } else if (parts.length === 2) {
+      birthMmDd = parts[0] + '-' + parts[1];
+    }
+    isBirthday = birthMmDd === todayMmDd;
   }
 
-  if (birthMmDd === todayMmDd) {
+  if (isBirthday) {
     localStorage.setItem(KEY_LAST_BDAY_TOAST, todayStr);
     const config = getConfig();
     const templates = getNotificationTemplates();

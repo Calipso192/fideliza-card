@@ -214,9 +214,9 @@ export async function registerCustomerWithBackend(customerData) {
     const merged = Object.assign({}, customerData, {
       cardCode: remote.card_code,
       name: remote.name,
-      whatsapp: remote.phone,
-      phone: remote.phone,
-      birthdate: remote.birthdate || customerData.birthdate || '',
+      whatsapp: remote.phone_masked || customerData.whatsapp || '',
+      phone: remote.phone_masked || customerData.phone || '',
+      birthdate: customerData.birthdate || '',
       stamps: Number(remote.stamps || 0),
       cycle: Number(remote.cycle || 1),
       justRedeemed: Boolean(remote.just_redeemed),
@@ -243,6 +243,8 @@ export async function syncCustomerFromBackend() {
   }
   const updated = Object.assign({}, local, {
     name: remote.name || local.name,
+    phone: remote.phone_masked || local.phone || '',
+    isBirthdayToday: Boolean(remote.is_birthday_today),
     stamps: Number(remote.stamps || 0),
     cycle: Number(remote.cycle || 1),
     justRedeemed: Boolean(remote.just_redeemed),
@@ -285,5 +287,20 @@ export async function claimDeliveryTokenRemote(token) {
     'rpc_claim_delivery_token',
     { p_token: token, p_card_code: local.cardCode },
     false
+  );
+}
+
+export async function createStaffTokenRemote(type, stampsAmount, ttlMinutes) {
+  if (!isSupabaseConfigured()) {
+    return null;
+  }
+  return await callRpc(
+    'rpc_staff_create_token',
+    {
+      p_type: type,
+      p_stamps_amount: Number(stampsAmount) || 1,
+      p_ttl_minutes: Number(ttlMinutes) || 15
+    },
+    true
   );
 }

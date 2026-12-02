@@ -21,7 +21,6 @@ export const CONFIG = {
     targetStamps: 8,
     rewardDescription: '1 Hamburguesa Clasica + Gaseosa',
     allowCustomerCardStyles: true,
-    cashierPinHash: '03ac674216f3e15c761ee1a5e255f067953623c8b388b4459e13f978d7c846f4',
     whatsappDelivery: '51918760291',
     whatsappMessage: '¡Hola! Quiero hacer un pedido por delivery y sumar sellos a mi tarjeta.',
     menuUrl: 'https://calipso192.github.io/carta-digital/',

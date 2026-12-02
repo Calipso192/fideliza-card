@@ -137,11 +137,31 @@ CREATE POLICY "staff_read_local_ledger" ON stamp_ledger
     )
   );
 
-CREATE POLICY "staff_manage_local_promotions" ON promotions
-  FOR ALL USING (
+DROP POLICY IF EXISTS "staff_manage_local_promotions" ON promotions;
+CREATE POLICY "staff_read_local_promotions" ON promotions
+  FOR SELECT USING (
     EXISTS (
       SELECT 1 FROM local_staff s
       WHERE s.local_id = promotions.local_id AND s.user_id = auth.uid() AND s.is_active = true
+    )
+  );
+CREATE POLICY "staff_write_local_promotions" ON promotions
+  FOR ALL USING (
+    EXISTS (
+      SELECT 1 FROM local_staff s
+      WHERE s.local_id = promotions.local_id
+        AND s.user_id = auth.uid()
+        AND s.is_active = true
+        AND s.role IN ('owner', 'cashier')
+    )
+  )
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM local_staff s
+      WHERE s.local_id = promotions.local_id
+        AND s.user_id = auth.uid()
+        AND s.is_active = true
+        AND s.role IN ('owner', 'cashier')
     )
   );
 
@@ -154,10 +174,11 @@ SET search_path = public
 AS $$
   SELECT * FROM local_staff
   WHERE user_id = auth.uid() AND is_active = true
+  ORDER BY created_at ASC
   LIMIT 1;
 $$;
 
--- RPC 1: Registrar o recuperar tarjeta de cliente
+-- RPC 1: Registrar tarjeta de cliente (sin exponer tarjetas existentes por telefono)
 CREATE OR REPLACE FUNCTION rpc_register_or_fetch_customer(
   p_local_slug text,
   p_name text,
@@ -173,6 +194,7 @@ DECLARE
   v_local locales;
   v_cust customers;
   v_clean_phone text;
+  v_clean_name text;
   v_code text;
 BEGIN
   SELECT * INTO v_local FROM locales WHERE slug = p_local_slug LIMIT 1;
@@ -180,8 +202,13 @@ BEGIN
     RAISE EXCEPTION 'Local no encontrado';
   END IF;
 
+  v_clean_name := left(trim(coalesce(p_name, '')), 80);
+  IF length(v_clean_name) < 2 THEN
+    RAISE EXCEPTION 'Nombre invalido (minimo 2 caracteres)';
+  END IF;
+
   v_clean_phone := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
-  IF length(v_clean_phone) < 9 THEN
+  IF length(v_clean_phone) < 9 OR length(v_clean_phone) > 15 THEN
     RAISE EXCEPTION 'Telefono invalido';
   END IF;
 
@@ -189,18 +216,19 @@ BEGIN
   WHERE local_id = v_local.id AND phone = v_clean_phone
   LIMIT 1;
 
-  IF NOT FOUND THEN
-    v_code := 'FC-' || upper(encode(gen_random_bytes(6), 'hex'));
-    INSERT INTO customers (local_id, card_code, name, phone, birthdate)
-    VALUES (v_local.id, v_code, left(trim(p_name), 80), v_clean_phone, p_birthdate)
-    RETURNING * INTO v_cust;
+  IF FOUND THEN
+    RAISE EXCEPTION 'Ya existe una tarjeta con este numero. Pide tu codigo en caja o abre tu tarjeta guardada.';
   END IF;
+
+  v_code := 'FC-' || upper(encode(gen_random_bytes(6), 'hex'));
+  INSERT INTO customers (local_id, card_code, name, phone, birthdate)
+  VALUES (v_local.id, v_code, v_clean_name, v_clean_phone, p_birthdate)
+  RETURNING * INTO v_cust;
 
   RETURN jsonb_build_object(
     'card_code', v_cust.card_code,
     'name', v_cust.name,
-    'phone', v_cust.phone,
-    'birthdate', v_cust.birthdate,
+    'phone_masked', left(v_cust.phone, 3) || ' *** *' || right(v_cust.phone, 2),
     'stamps', v_cust.stamps,
     'cycle', v_cust.cycle,
     'just_redeemed', v_cust.just_redeemed,
@@ -211,7 +239,7 @@ BEGIN
 END;
 $$;
 
--- RPC 2: Consultar estado actualizado de tarjeta por card_code
+-- RPC 2: Consultar estado actualizado de tarjeta por card_code (sin PII completo)
 CREATE OR REPLACE FUNCTION rpc_get_card_by_code(p_card_code text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -222,12 +250,18 @@ DECLARE
   v_cust customers;
   v_local locales;
   v_promos jsonb;
+  v_bday_today boolean;
 BEGIN
   SELECT * INTO v_cust FROM customers WHERE card_code = p_card_code LIMIT 1;
   IF NOT FOUND THEN
     RETURN NULL;
   END IF;
   SELECT * INTO v_local FROM locales WHERE id = v_cust.local_id;
+
+  v_bday_today := (
+    v_cust.birthdate IS NOT NULL
+    AND to_char(v_cust.birthdate, 'MM-DD') = to_char((now() AT TIME ZONE 'America/Lima')::date, 'MM-DD')
+  );
 
   SELECT coalesce(jsonb_agg(jsonb_build_object(
     'id', p.id,
@@ -249,8 +283,8 @@ BEGIN
   RETURN jsonb_build_object(
     'card_code', v_cust.card_code,
     'name', v_cust.name,
-    'phone', v_cust.phone,
-    'birthdate', v_cust.birthdate,
+    'phone_masked', left(v_cust.phone, 3) || ' *** *' || right(v_cust.phone, 2),
+    'is_birthday_today', v_bday_today,
     'stamps', v_cust.stamps,
     'cycle', v_cust.cycle,
     'just_redeemed', v_cust.just_redeemed,
@@ -276,6 +310,8 @@ AS $$
 DECLARE
   v_cust customers;
   v_local locales;
+  v_preset text;
+  v_accent text;
   v_safe jsonb;
 BEGIN
   SELECT * INTO v_cust FROM customers WHERE card_code = p_card_code LIMIT 1;
@@ -287,9 +323,19 @@ BEGIN
     RAISE EXCEPTION 'Personalizacion deshabilitada por el local';
   END IF;
 
+  v_preset := coalesce(p_customization->>'stylePreset', 'classic');
+  IF v_preset NOT IN ('classic', 'midnight', 'sunset', 'mint') THEN
+    v_preset := 'classic';
+  END IF;
+
+  v_accent := trim(coalesce(p_customization->>'accentHex', ''));
+  IF v_accent !~ '^#[0-9a-fA-F]{6}$' THEN
+    v_accent := '';
+  END IF;
+
   v_safe := jsonb_build_object(
-    'stylePreset', coalesce(p_customization->>'stylePreset', 'classic'),
-    'accentHex', coalesce(p_customization->>'accentHex', '')
+    'stylePreset', v_preset,
+    'accentHex', v_accent
   );
 
   UPDATE customers
@@ -355,6 +401,7 @@ DECLARE
   v_cust customers;
   v_local locales;
   v_new_stamps int;
+  v_daily_stamps int;
 BEGIN
   v_staff := get_active_staff_record();
   IF v_staff.id IS NULL THEN
@@ -371,6 +418,17 @@ BEGIN
     RAISE EXCEPTION 'Tarjeta no encontrada';
   END IF;
 
+  IF v_staff.role <> 'owner' THEN
+    SELECT coalesce(sum(delta), 0) INTO v_daily_stamps
+    FROM stamp_ledger
+    WHERE customer_id = v_cust.id
+      AND delta > 0
+      AND created_at >= now() - interval '24 hours';
+    IF v_daily_stamps + p_amount > 15 THEN
+      RAISE EXCEPTION 'Limite diario de sellos alcanzado para este cliente';
+    END IF;
+  END IF;
+
   SELECT * INTO v_local FROM locales WHERE id = v_staff.local_id;
   v_new_stamps := v_cust.stamps + p_amount;
 
@@ -381,7 +439,7 @@ BEGIN
   WHERE id = v_cust.id;
 
   INSERT INTO stamp_ledger (local_id, customer_id, staff_id, event_type, delta, cycle_snapshot, stamps_after, note)
-  VALUES (v_staff.local_id, v_cust.id, v_staff.id, 'stamp_scan', p_amount, v_cust.cycle, v_new_stamps, coalesce(p_note, ''));
+  VALUES (v_staff.local_id, v_cust.id, v_staff.id, 'stamp_scan', p_amount, v_cust.cycle, v_new_stamps, left(coalesce(p_note, ''), 120));
 
   RETURN jsonb_build_object(
     'card_code', v_cust.card_code,
@@ -412,8 +470,8 @@ DECLARE
   v_ev text;
 BEGIN
   v_staff := get_active_staff_record();
-  IF v_staff.id IS NULL THEN
-    RAISE EXCEPTION 'No autorizado';
+  IF v_staff.id IS NULL OR v_staff.role NOT IN ('owner', 'cashier') THEN
+    RAISE EXCEPTION 'No autorizado para canjear premios';
   END IF;
 
   SELECT * INTO v_cust FROM customers
@@ -468,8 +526,14 @@ DECLARE
   v_exp timestamptz;
 BEGIN
   v_staff := get_active_staff_record();
-  IF v_staff.id IS NULL THEN
-    RAISE EXCEPTION 'No autorizado';
+  IF v_staff.id IS NULL OR v_staff.role NOT IN ('owner', 'cashier') THEN
+    RAISE EXCEPTION 'No autorizado para emitir tokens';
+  END IF;
+  IF p_type NOT IN ('delivery', 'restore') THEN
+    RAISE EXCEPTION 'Tipo de token invalido';
+  END IF;
+  IF p_stamps_amount < 1 OR p_stamps_amount > 20 THEN
+    RAISE EXCEPTION 'Cantidad de sellos fuera de rango';
   END IF;
 
   v_token := upper(left(p_type, 3)) || '-' || upper(encode(gen_random_bytes(5), 'hex'));
@@ -565,10 +629,19 @@ AS $$
 DECLARE
   v_staff local_staff;
   v_promo promotions;
+  v_safe_url text;
 BEGIN
   v_staff := get_active_staff_record();
-  IF v_staff.id IS NULL THEN
-    RAISE EXCEPTION 'No autorizado';
+  IF v_staff.id IS NULL OR v_staff.role NOT IN ('owner', 'cashier') THEN
+    RAISE EXCEPTION 'No autorizado para publicar promociones';
+  END IF;
+  IF p_target_segment NOT IN ('all', 'near_reward', 'inactive', 'birthday') THEN
+    RAISE EXCEPTION 'Segmento invalido';
+  END IF;
+
+  v_safe_url := trim(coalesce(p_cta_url, ''));
+  IF v_safe_url <> '' AND v_safe_url !~ '^https://' THEN
+    RAISE EXCEPTION 'URL de CTA debe iniciar con https://';
   END IF;
 
   INSERT INTO promotions (local_id, title, body, target_segment, cta_label, cta_url, ends_at, created_by)
@@ -578,7 +651,7 @@ BEGIN
     left(trim(p_body), 240),
     p_target_segment,
     left(coalesce(p_cta_label, ''), 40),
-    coalesce(p_cta_url, ''),
+    left(v_safe_url, 300),
     now() + make_interval(hours => greatest(1, least(p_hours_valid, 720))),
     v_staff.id
   )
@@ -587,3 +660,64 @@ BEGIN
   RETURN to_jsonb(v_promo);
 END;
 $$;
+
+-- RPC 9: Guardar suscripcion push del cliente
+CREATE OR REPLACE FUNCTION rpc_save_push_subscription(
+  p_card_code text,
+  p_endpoint text,
+  p_p256dh text,
+  p_auth text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_cust customers;
+  v_ep text;
+  v_p256 text;
+  v_auth text;
+BEGIN
+  v_ep := trim(coalesce(p_endpoint, ''));
+  v_p256 := trim(coalesce(p_p256dh, ''));
+  v_auth := trim(coalesce(p_auth, ''));
+
+  IF v_ep = '' OR v_p256 = '' OR v_auth = '' THEN
+    RAISE EXCEPTION 'Datos de suscripcion push incompletos';
+  END IF;
+  IF v_ep !~ '^https://' OR length(v_ep) > 1000 OR length(v_p256) > 300 OR length(v_auth) > 300 THEN
+    RAISE EXCEPTION 'Endpoint o llaves push invalidos';
+  END IF;
+
+  SELECT * INTO v_cust FROM customers WHERE card_code = p_card_code LIMIT 1;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Tarjeta no encontrada';
+  END IF;
+
+  INSERT INTO push_subscriptions (local_id, customer_id, endpoint, p256dh, auth, updated_at)
+  VALUES (v_cust.local_id, v_cust.id, v_ep, v_p256, v_auth, now())
+  ON CONFLICT (endpoint) DO UPDATE SET
+    local_id = EXCLUDED.local_id,
+    customer_id = EXCLUDED.customer_id,
+    p256dh = EXCLUDED.p256dh,
+    auth = EXCLUDED.auth,
+    updated_at = now();
+
+  RETURN jsonb_build_object('success', true);
+END;
+$$;
+
+-- Revocar EXECUTE de funciones internas/staff al rol anon y PUBLIC
+REVOKE EXECUTE ON FUNCTION public.get_active_staff_record() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_active_staff_record() TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.rpc_staff_lookup_customer(text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_staff_lookup_customer(text) TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.rpc_staff_add_stamps(text, int, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_staff_add_stamps(text, int, text) TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.rpc_staff_redeem_reward(text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_staff_redeem_reward(text, text) TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.rpc_staff_create_token(text, int, int) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_staff_create_token(text, int, int) TO authenticated, service_role;
+REVOKE EXECUTE ON FUNCTION public.rpc_staff_publish_promotion(text, text, text, text, text, int) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.rpc_staff_publish_promotion(text, text, text, text, text, int) TO authenticated, service_role;

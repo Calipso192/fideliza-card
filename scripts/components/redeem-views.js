@@ -9,7 +9,9 @@
 
 import { createElement, showToast, triggerHaptic } from '../utils/dom.js';
 import { playKeyTap, playErrorBeep } from '../utils/sound-fx.js';
-import { getConfig, getOrCreateRewardVoucherCode, verifyCashierPin } from '../services/storage-service.js';
+import { getConfig, getOrCreateRewardVoucherCode, verifyCashierPin, isDemoMode } from '../services/storage-service.js';
+import { isSupabaseConfigured } from '../services/supabase-client.js';
+import { renderQRCode } from '../utils/qr-generator.js';
 import { createSlideConfirm } from './slide-confirm.js';
 
 const KEY_PIN_ATTEMPTS = 'fideliza_pin_attempts';
@@ -226,11 +228,86 @@ export function renderSalonSlideConfirmView(modalContainer, callbacks) {
   modalContainer.appendChild(dialog);
 }
 
+export function renderServerSalonRedeemView(modalContainer, customer, callbacks) {
+  modalContainer.innerHTML = '';
+  const cardCode = customer && customer.cardCode ? customer.cardCode : 'SIN-CODIGO';
+
+  const dialog = createElement('div', { className: 'modal-dialog' });
+  const header = buildDialogHeader('Canjear en Caja', callbacks.onClose);
+
+  const body = createElement('div', { className: 'modal-body' });
+  body.style.textAlign = 'center';
+
+  const info = createElement('p', {
+    textContent: 'Muestra este codigo QR al cajero para que valide y entregue tu premio desde caja.'
+  });
+  info.style.fontSize = '0.88rem';
+  info.style.marginBottom = '12px';
+
+  const qrCanvas = createElement('canvas', {});
+  qrCanvas.width = 180;
+  qrCanvas.height = 180;
+  qrCanvas.style.borderRadius = '12px';
+  qrCanvas.style.background = '#ffffff';
+  qrCanvas.style.padding = '8px';
+  renderQRCode(qrCanvas, cardCode);
+
+  const codePill = createElement('div', { className: 'reward-capsule' });
+  codePill.style.marginTop = '12px';
+  codePill.appendChild(createElement('span', {
+    className: 'reward-capsule-tag',
+    textContent: 'CODIGO DE TARJETA'
+  }));
+  const codeVal = createElement('span', {
+    className: 'reward-capsule-name',
+    textContent: cardCode
+  });
+  codeVal.style.fontFamily = 'var(--font-family-mono)';
+  codePill.appendChild(codeVal);
+
+  body.appendChild(info);
+  body.appendChild(qrCanvas);
+  body.appendChild(codePill);
+
+  const actionsCol = createElement('div', {});
+  actionsCol.style.display = 'flex';
+  actionsCol.style.flexDirection = 'column';
+  actionsCol.style.gap = '10px';
+
+  const checkBtn = createElement('button', {
+    type: 'button',
+    className: 'btn-primary',
+    textContent: 'Ya me canjearon, actualizar tarjeta',
+    onclick: function () {
+      triggerHaptic(30);
+      if (typeof callbacks.onVerifyRemote === 'function') {
+        callbacks.onVerifyRemote(checkBtn);
+      }
+    }
+  });
+
+  const backBtn = createElement('button', {
+    type: 'button',
+    className: 'btn-secondary',
+    textContent: 'Volver',
+    onclick: callbacks.onBack
+  });
+
+  actionsCol.appendChild(checkBtn);
+  actionsCol.appendChild(backBtn);
+
+  dialog.appendChild(header);
+  dialog.appendChild(body);
+  dialog.appendChild(actionsCol);
+  modalContainer.appendChild(dialog);
+}
+
 export function renderDeliveryVoucherView(modalContainer, customer, callbacks) {
   const config = getConfig();
-  const voucherCode = getOrCreateRewardVoucherCode();
+  const isRemoteMode = isSupabaseConfigured() && !isDemoMode();
+  const voucherCode = isRemoteMode && customer.cardCode ? customer.cardCode : getOrCreateRewardVoucherCode();
   const clientName = customer.name ? customer.name : 'Cliente';
-  const rawPhone = customer.phone ? customer.phone : customer.whatsapp;
+  const rawPhone = customer.phone ? customer.phone : (customer.whatsapp || '');
 
   modalContainer.innerHTML = '';
 
@@ -255,7 +332,9 @@ export function renderDeliveryVoucherView(modalContainer, customer, callbacks) {
   codeBox.appendChild(codeValue);
 
   const stepsText = createElement('p', {
-    textContent: '1. Envia tu cupon por WhatsApp al local. 2. Desliza abajo tras enviarlo para reiniciar tu tarjeta.'
+    textContent: isRemoteMode
+      ? '1. Envia tu solicitud por WhatsApp al local. 2. Cuando caja confirme tu canje, presiona actualizar.'
+      : '1. Envia tu cupon por WhatsApp al local. 2. Desliza abajo tras enviarlo para reiniciar tu tarjeta.'
   });
   stepsText.style.marginTop = '12px';
   stepsText.style.fontSize = '0.84rem';
@@ -299,23 +378,36 @@ export function renderDeliveryVoucherView(modalContainer, customer, callbacks) {
   sendWaBtn.style.textDecoration = 'none';
   sendWaBtn.style.boxShadow = '0 4px 12px rgba(37, 211, 102, 0.28)';
 
-  const confirmSlider = createSlideConfirm({
-    label: '2. Desliza tras enviar cupon',
-    confirmedLabel: '¡Nuevo ciclo iniciado!',
-    onConfirm: function () {
-      callbacks.onComplete('¡Cupon registrado! Nuevo ciclo iniciado');
-    }
-  });
-
+  actionsCol.appendChild(sendWaBtn);
+  if (isRemoteMode) {
+    const syncBtn = createElement('button', {
+      type: 'button',
+      className: 'btn-secondary',
+      textContent: '2. Ya se confirmo en caja, actualizar',
+      onclick: function () {
+        triggerHaptic(30);
+        if (typeof callbacks.onVerifyRemote === 'function') {
+          callbacks.onVerifyRemote(syncBtn);
+        }
+      }
+    });
+    actionsCol.appendChild(syncBtn);
+  } else {
+    const confirmSlider = createSlideConfirm({
+      label: '2. Desliza tras enviar cupon',
+      confirmedLabel: '¡Nuevo ciclo iniciado!',
+      onConfirm: function () {
+        callbacks.onComplete('¡Cupon registrado! Nuevo ciclo iniciado');
+      }
+    });
+    actionsCol.appendChild(confirmSlider);
+  }
   const backBtn = createElement('button', {
     type: 'button',
     className: 'btn-secondary',
     textContent: 'Volver',
     onclick: callbacks.onBack
   });
-
-  actionsCol.appendChild(sendWaBtn);
-  actionsCol.appendChild(confirmSlider);
   actionsCol.appendChild(backBtn);
 
   dialog.appendChild(header);

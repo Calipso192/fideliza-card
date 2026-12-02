@@ -13,7 +13,7 @@ import { createUiIcon } from './utils/icons.js';
 import { applyBusinessTheme } from './utils/theme-applier.js';
 import { getBusinessConfig } from './config.js';
 import { verifyCashierPin } from './services/storage-service.js';
-import { isSupabaseConfigured, getStaffSession, signInStaff } from './services/supabase-client.js';
+import { isSupabaseConfigured, getStaffSession, signInStaff, createStaffTokenRemote } from './services/supabase-client.js';
 import { renderQRCode } from './utils/qr-generator.js';
 import {
   setupDeliveryDispatch,
@@ -334,22 +334,37 @@ function setupDynamicQr() {
     });
   }
 
-  function issueDynamicCode() {
+  async function issueDynamicCode() {
     if (!canvas) {
       return;
     }
-    const now = Date.now();
-    const expiresAt = now + 10 * 60 * 1000;
-    const rand = Math.floor(1000 + Math.random() * 9000);
-    const token = 'DYN-' + now + '-' + rand;
-    const dynamicUrl =
-      getBaseClientUrl() +
-      '?dyn=' +
-      encodeURIComponent(token) +
-      '&s=' +
-      selectedDynamicStamps +
-      '&exp=' +
-      expiresAt;
+    let expiresAt = Date.now() + 10 * 60 * 1000;
+    let dynamicUrl = '';
+
+    if (isSupabaseConfigured()) {
+      try {
+        const res = await createStaffTokenRemote('delivery', selectedDynamicStamps, 10);
+        if (!res || !res.token) {
+          throw new Error('No se pudo emitir el token');
+        }
+        expiresAt = res.expires_at ? new Date(res.expires_at).getTime() : expiresAt;
+        dynamicUrl = getBaseClientUrl() + '?claim=' + encodeURIComponent(res.token);
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Error generando token seguro', 'error');
+        return;
+      }
+    } else {
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      const token = 'DYN-' + Date.now() + '-' + rand;
+      dynamicUrl =
+        getBaseClientUrl() +
+        '?dyn=' +
+        encodeURIComponent(token) +
+        '&s=' +
+        selectedDynamicStamps +
+        '&exp=' +
+        expiresAt;
+    }
 
     renderQRCode(canvas, dynamicUrl);
 
