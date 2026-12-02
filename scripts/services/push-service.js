@@ -124,12 +124,150 @@ export async function syncExistingPushSubscription(cardCode) {
   }
 }
 
+const FLOATING_HINT_DISMISSED_KEY = 'fideliza_floating_hint_dismissed';
+
+export function openFloatingNotificationsGuideModal() {
+  const existing = document.getElementById('floating-guide-modal');
+  if (existing) {
+    existing.remove();
+  }
+
+  const overlay = createElement('div', {
+    id: 'floating-guide-modal',
+    className: 'modal-overlay'
+  });
+
+  const dialog = createElement('div', { className: 'modal-dialog' });
+
+  const header = createElement('div', { className: 'modal-header' });
+  const title = createElement('h3', {
+    className: 'modal-title',
+    textContent: 'Activar notificaciones flotantes'
+  });
+  const closeBtn = createElement('button', {
+    type: 'button',
+    className: 'modal-close-btn',
+    textContent: '✕',
+    'aria-label': 'Cerrar guia'
+  });
+  header.appendChild(title);
+  header.appendChild(closeBtn);
+
+  const body = createElement('div', { className: 'modal-body' });
+  const intro = createElement('p', {
+    textContent: 'En algunos celulares Android las alertas flotantes vienen desactivadas por defecto. Activalas en 3 pasos:'
+  });
+
+  const stepsWrap = createElement('div', { className: 'guide-steps' });
+  const steps = [
+    'Manten presionado el icono de FidelizaCard en tu pantalla y toca "Informacion de la app" (o ve a Ajustes > Aplicaciones > FidelizaCard).',
+    'Entra en la seccion "Notificaciones".',
+    'Activa "Notificaciones flotantes" (y "Pantalla de bloqueo" si quieres verlas al instante).'
+  ];
+
+  for (let i = 0; i < steps.length; i++) {
+    const stepEl = createElement('div', { className: 'guide-step' });
+    const numEl = createElement('span', {
+      className: 'guide-step-num',
+      textContent: String(i + 1)
+    });
+    const textEl = createElement('span', { textContent: steps[i] });
+    stepEl.appendChild(numEl);
+    stepEl.appendChild(textEl);
+    stepsWrap.appendChild(stepEl);
+  }
+
+  body.appendChild(intro);
+  body.appendChild(stepsWrap);
+
+  const actions = createElement('div', { className: 'modal-actions' });
+  const okBtn = createElement('button', {
+    type: 'button',
+    className: 'btn-primary',
+    textContent: 'Entendido'
+  });
+  actions.appendChild(okBtn);
+
+  function closeModal() {
+    triggerHaptic(20);
+    overlay.remove();
+  }
+
+  closeBtn.addEventListener('click', closeModal);
+  okBtn.addEventListener('click', closeModal);
+  overlay.addEventListener('click', function (ev) {
+    if (ev.target === overlay) {
+      closeModal();
+    }
+  });
+
+  dialog.appendChild(header);
+  dialog.appendChild(body);
+  dialog.appendChild(actions);
+  overlay.appendChild(dialog);
+  document.body.appendChild(overlay);
+}
+
+function renderFloatingHintIfNeeded(container) {
+  if (!container) {
+    return;
+  }
+  try {
+    if (localStorage.getItem(FLOATING_HINT_DISMISSED_KEY) === '1') {
+      return;
+    }
+  } catch (e) {
+    // Ignorar error de almacenamiento
+  }
+
+  const existing = container.querySelector('.push-floating-hint');
+  if (existing) {
+    existing.remove();
+  }
+
+  const hint = createElement('div', { className: 'push-floating-hint' });
+  const openBtn = createElement('button', {
+    type: 'button',
+    className: 'push-floating-hint-btn',
+    textContent: '¿No ves tus avisos arriba? Activa notificaciones flotantes'
+  });
+  const dismissBtn = createElement('button', {
+    type: 'button',
+    className: 'push-floating-dismiss-btn',
+    textContent: '✕',
+    'aria-label': 'Ocultar aviso'
+  });
+
+  openBtn.addEventListener('click', function () {
+    triggerHaptic(20);
+    openFloatingNotificationsGuideModal();
+  });
+
+  dismissBtn.addEventListener('click', function () {
+    triggerHaptic(15);
+    try {
+      localStorage.setItem(FLOATING_HINT_DISMISSED_KEY, '1');
+    } catch (e) {
+      // Ignorar error de almacenamiento
+    }
+    hint.remove();
+  });
+
+  hint.appendChild(openBtn);
+  hint.appendChild(dismissBtn);
+  container.appendChild(hint);
+}
+
 export function renderPushOptInBanner(container, cardCode) {
   if (!container || !cardCode || !isPushSupported() || !isSupabaseConfigured()) {
     return;
   }
   const cfg = getSupabaseConfig();
   if (!cfg.vapidPublicKey) {
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    renderFloatingHintIfNeeded(container);
     return;
   }
   if (Notification.permission !== 'default') {
@@ -183,6 +321,8 @@ export function renderPushOptInBanner(container, cardCode) {
         if (ok) {
           showToast('Notificaciones activadas en este dispositivo', 'success');
           card.remove();
+          openFloatingNotificationsGuideModal();
+          renderFloatingHintIfNeeded(container);
         } else {
           showToast('No se activaron las notificaciones', 'warning');
           btn.disabled = false;

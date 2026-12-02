@@ -7,7 +7,7 @@
  * Reglas estrictas: Vanilla JS puro, cero barras verticales, maximo 300 lineas
  */
 
-const CACHE_NAME = 'fideliza-card-v12';
+const CACHE_NAME = 'fideliza-card-v13';
 
 const STATIC_ASSETS = [
   './',
@@ -23,6 +23,7 @@ const STATIC_ASSETS = [
   './scripts/services/storage-service.js',
   './scripts/services/supabase-client.js',
   './scripts/services/push-service.js',
+  './scripts/services/install-service.js',
   './scripts/components/customer-form.js',
   './scripts/components/loyalty-card.js',
   './scripts/components/card-customizer-modal.js',
@@ -37,7 +38,8 @@ const STATIC_ASSETS = [
   './scripts/utils/sound-fx.js',
   './scripts/utils/theme-applier.js',
   './assets/icon-192.png',
-  './assets/icon-512.png'
+  './assets/icon-512.png',
+  './assets/badge-96.png'
 ];
 
 self.addEventListener('install', function (event) {
@@ -130,12 +132,16 @@ self.addEventListener('fetch', function (event) {
 });
 
 self.addEventListener('push', function (event) {
-  let payload = {
+  const payload = {
     title: 'FidelizaCard',
     body: 'Tienes una novedad en tu tarjeta.',
     url: './',
-    tag: 'fideliza-push'
+    tag: 'fideliza-push',
+    image: '',
+    actions: [{ action: 'open-card', title: 'Ver mi tarjeta' }],
+    requireInteraction: true
   };
+
   if (event.data) {
     try {
       const parsed = event.data.json();
@@ -151,25 +157,42 @@ self.addEventListener('push', function (event) {
       if (parsed && parsed.tag) {
         payload.tag = parsed.tag;
       }
+      if (parsed && parsed.image) {
+        payload.image = parsed.image;
+      }
+      if (parsed && Array.isArray(parsed.actions) && parsed.actions.length > 0) {
+        payload.actions = parsed.actions.slice(0, 2);
+      }
+      if (parsed && typeof parsed.requireInteraction === 'boolean') {
+        payload.requireInteraction = parsed.requireInteraction;
+      }
     } catch (e) {
       payload.body = event.data.text() || payload.body;
     }
   }
 
+  const options = {
+    body: payload.body,
+    icon: './assets/icon-192.png',
+    badge: './assets/badge-96.png',
+    tag: payload.tag,
+    renotify: true,
+    vibrate: [200, 100, 200],
+    requireInteraction: payload.requireInteraction,
+    actions: payload.actions,
+    data: { url: payload.url }
+  };
+
+  if (payload.image) {
+    options.image = payload.image;
+  }
+
   event.waitUntil(
-    self.registration.showNotification(payload.title, {
-      body: payload.body,
-      icon: './assets/icon-192.png',
-      badge: './assets/icon-192.png',
-      tag: payload.tag,
-      renotify: true,
-      vibrate: [200, 100, 200],
-      requireInteraction: true,
-      data: { url: payload.url }
-    }).catch(function () {
+    self.registration.showNotification(payload.title, options).catch(function () {
       return self.registration.showNotification(payload.title, {
         body: payload.body,
         icon: './assets/icon-192.png',
+        badge: './assets/badge-96.png',
         tag: payload.tag,
         data: { url: payload.url }
       });

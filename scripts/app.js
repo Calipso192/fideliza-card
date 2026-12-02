@@ -32,6 +32,10 @@ import {
   renderPushOptInBanner,
   syncExistingPushSubscription
 } from './services/push-service.js';
+import {
+  initPwaInstallListener,
+  renderInstallBanner
+} from './services/install-service.js';
 import { renderCustomerForm } from './components/customer-form.js';
 import { renderLoyaltyCard } from './components/loyalty-card.js';
 import { renderDemoFloatingBar } from './components/demo-bar.js';
@@ -41,6 +45,7 @@ const KEY_LAST_IDLE_TOAST = 'fideliza_last_idle_toast';
 
 document.addEventListener('DOMContentLoaded', function () {
   registerClientServiceWorker();
+  initPwaInstallListener();
   initApp();
 });
 
@@ -130,6 +135,7 @@ function routeView() {
   if (!isDemoMode()) {
     checkBirthdayNotification(customer);
     checkInactivityReminder(customer);
+    renderInstallBanner(mainContainer);
     if (customer.cardCode) {
       renderPushOptInBanner(mainContainer, customer.cardCode);
       syncExistingPushSubscription(customer.cardCode);
